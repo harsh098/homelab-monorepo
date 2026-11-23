@@ -1,0 +1,12 @@
+[Unit]
+Description=Forward model API port %i from the K3s node to loopback
+After=network-online.target
+
+[Service]
+ExecStart=/usr/bin/socat TCP4-LISTEN:%i,bind=192.168.10.1,reuseaddr,fork,range=192.168.10.220/32 TCP4:127.0.0.1:%i
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

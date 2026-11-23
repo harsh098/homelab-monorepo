@@ -1,0 +1,202 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: model-apis
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: model-apis
+  namespace: model-apis
+spec:
+  secretName: model-apis-tls
+  issuerRef:
+    name: homelab-private-ca
+    kind: ClusterIssuer
+  dnsNames:
+    - ollama.platform.home.arpa
+    - whisper.platform.home.arpa
+  privateKey:
+    algorithm: ECDSA
+    rotationPolicy: Always
+  duration: 2160h
+  renewBefore: 720h
+  usages:
+    - server auth
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: bluefin-only
+  namespace: model-apis
+spec:
+  ipAllowList:
+    sourceRange:
+      - 192.168.10.1/32
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: https-redirect
+  namespace: model-apis
+spec:
+  redirectScheme:
+    scheme: https
+    port: '443'
+    permanent: true
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ollama
+  namespace: model-apis
+spec:
+  ports:
+    - name: http
+      port: 11434
+---
+apiVersion: discovery.k8s.io/v1
+kind: EndpointSlice
+metadata:
+  name: ollama-bluefin
+  namespace: model-apis
+  labels:
+    kubernetes.io/service-name: ollama
+    endpointslice.kubernetes.io/managed-by: homelab
+addressType: IPv4
+ports:
+  - name: http
+    port: 11434
+endpoints:
+  - addresses:
+      - 192.168.10.1
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: whisper
+  namespace: model-apis
+spec:
+  ports:
+    - name: http
+      port: 8178
+---
+apiVersion: discovery.k8s.io/v1
+kind: EndpointSlice
+metadata:
+  name: whisper-bluefin
+  namespace: model-apis
+  labels:
+    kubernetes.io/service-name: whisper
+    endpointslice.kubernetes.io/managed-by: homelab
+addressType: IPv4
+ports:
+  - name: http
+    port: 8178
+endpoints:
+  - addresses:
+      - 192.168.10.1
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: model-apis
+  namespace: model-apis
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.middlewares: model-apis-bluefin-only@kubernetescrd
+spec:
+  ingressClassName: traefik
+  tls:
+    - secretName: model-apis-tls
+      hosts:
+        - ollama.platform.home.arpa
+        - whisper.platform.home.arpa
+  rules:
+    - host: ollama.platform.home.arpa
+      http:
+        paths:
+          - path: /v1/models
+            pathType: Exact
+            backend:
+              service:
+                name: ollama
+                port:
+                  number: 11434
+          - path: /v1/chat/completions
+            pathType: Exact
+            backend:
+              service:
+                name: ollama
+                port:
+                  number: 11434
+    - host: whisper.platform.home.arpa
+      http:
+        paths:
+          - path: /
+            pathType: Exact
+            backend:
+              service:
+                name: whisper
+                port:
+                  number: 8178
+          - path: /health
+            pathType: Exact
+            backend:
+              service:
+                name: whisper
+                port:
+                  number: 8178
+          - path: /inference
+            pathType: Exact
+            backend:
+              service:
+                name: whisper
+                port:
+                  number: 8178
+          - path: /v1/models
+            pathType: Exact
+            backend:
+              service:
+                name: whisper
+                port:
+                  number: 8178
+          - path: /v1/audio/transcriptions
+            pathType: Exact
+            backend:
+              service:
+                name: whisper
+                port:
+                  number: 8178
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: model-apis-redirect
+  namespace: model-apis
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: web
+    traefik.ingress.kubernetes.io/router.middlewares: model-apis-https-redirect@kubernetescrd
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: ollama.platform.home.arpa
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: ollama
+                port:
+                  number: 11434
+    - host: whisper.platform.home.arpa
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: whisper
+                port:
+                  number: 8178

@@ -26,6 +26,9 @@
     "domain": "kube-api.platform.home.arpa"
     "enabled": true
   - "answer": "192.168.10.220"
+    "domain": "ollama.platform.home.arpa"
+    "enabled": true
+  - "answer": "192.168.10.220"
     "domain": "openbao.platform.home.arpa"
     "enabled": true
   - "answer": "192.168.10.220"
@@ -33,6 +36,9 @@
     "enabled": true
   - "answer": "192.168.10.220"
     "domain": "traefik.platform.home.arpa"
+    "enabled": true
+  - "answer": "192.168.10.220"
+    "domain": "whisper.platform.home.arpa"
     "enabled": true
   "rewrites_enabled": true
 "filters": []

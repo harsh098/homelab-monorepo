@@ -20,6 +20,12 @@ resource "helm_release" "traefik" {
     value = "LoadBalancer"
   }
 
+  # Preserve the client IP for private routes with IP allowlists.
+  set {
+    name  = "service.spec.externalTrafficPolicy"
+    value = "Local"
+  }
+
   set {
     name  = "ports.web.port"
     value = "80"

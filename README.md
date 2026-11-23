@@ -840,8 +840,19 @@ controls.
 
 `ansible/apps.yml` starts Ollama on `127.0.0.1:11434` and pulls missing
 tags from `apps/ollama/models.yml`. Removing a tag from the catalog does
-not delete installed models. OpenWhispr's Assistant can use
-`http://127.0.0.1:11434/v1` and the declared `qwen2.5:0.5b` model ID.
+not delete installed models. In OpenWhispr's Assistant on Bluefin, use
+`https://ollama.platform.home.arpa/v1` with model ID `qwen2.5:0.5b`.
+
+Both HTTPS model endpoints use Traefik and `homelab-private-ca` on standard
+port 443. Trust the homelab CA in the client and leave the API key blank.
+Traefik only accepts model API requests from Bluefin and does not publish
+Ollama's model-management API. The local loopback endpoints still work
+without the cluster.
+
+`ansible/apps.yml` deploys the routes by default; use `--tags model_ingress`
+to refresh just the routes, host bridges, and DNS rewrites. The Traefik
+LoadBalancer must preserve client IPs (`externalTrafficPolicy: Local`),
+configured in Terraform's `04-platform` layer.
 
 ## Run Whisper with OpenVINO
 
@@ -853,9 +864,10 @@ edit `apps/whisper/models.yml` with the GGML file and matching OpenVINO
 encoder artifacts and SHA-256 checksums, then redeploy. HTTP clients
 cannot load models or supply a model filesystem path.
 
-The upload page is at `http://127.0.0.1:8178/`. The service has no
-authentication and stays on loopback; for another machine, use SSH port
-forwarding rather than publishing the port on the LAN.
+On Bluefin, the upload page is at `https://whisper.platform.home.arpa/`.
+It is also available on loopback at `http://127.0.0.1:8178/`. For another
+machine, forward the loopback port over SSH rather than publishing it on
+the LAN.
 
 `ansible/apps.yml` deploys Whisper by default. To redeploy only Whisper:
 
@@ -890,10 +902,11 @@ language, set it in Vocalinux to skip Whisper's separate language-detection
 pass. On a different machine, first forward the port with
 `ssh -N -L 8178:127.0.0.1:8178 user@bluefin`.
 
-For OpenWhispr self-hosted dictation, enter `http://127.0.0.1:8178/v1` as
-the endpoint URL and `ggml-large-v3-turbo-q5_0` as the model ID. Leave the
-API key blank. The service supports `/v1/models` and
-`/v1/audio/transcriptions`; it does not serve assistant chat.
+For OpenWhispr self-hosted dictation on Bluefin, enter
+`https://whisper.platform.home.arpa/v1` as the endpoint URL and
+`ggml-large-v3-turbo-q5_0` as the model ID. Leave the API key blank. The
+service supports `/v1/models` and `/v1/audio/transcriptions`; it does not
+serve assistant chat.
 
 The `encoder-cache` Podman volume retains OpenVINO's compiled model across
 restarts. Keep it between deploys to avoid recompiling on a cold start.

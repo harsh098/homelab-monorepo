@@ -92,6 +92,99 @@
       retries: 30
       delay: 2
 
+- name: Publish private TLS endpoints for the local model APIs
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tags: model_ingress
+  vars:
+    model_ingress_kubeconfig: "{{ playbook_dir }}/../terraform/layers/03-compute/kubeconfig"
+    model_ingress_records:
+      - {domain: ollama.platform.home.arpa, answer: 192.168.10.220, enabled: true}
+      - {domain: whisper.platform.home.arpa, answer: 192.168.10.220, enabled: true}
+  tasks:
+    - name: Ensure the user service directory exists
+      ansible.builtin.file:
+        path: "{{ lookup('env', 'HOME') }}/.config/systemd/user"
+        state: directory
+        mode: "0755"
+
+    - name: Install the user bridge unit
+      ansible.builtin.copy:
+        src: systemd/model-api-bridge@.service
+        dest: "{{ lookup('env', 'HOME') }}/.config/systemd/user/model-api-bridge@.service"
+        mode: "0644"
+      register: model_bridge_unit
+
+    - name: Start bridges on the private VM network
+      ansible.builtin.systemd_service:
+        name: "model-api-bridge@{{ item }}.service"
+        scope: user
+        daemon_reload: "{{ model_bridge_unit.changed }}"
+        enabled: true
+        state: "{{ 'restarted' if model_bridge_unit.changed else 'started' }}"
+      loop: [11434, 8178]
+
+    - name: Check runtime and permanent bridge firewall rules
+      ansible.builtin.command:
+        argv: >-
+          {{ ['firewall-cmd', '--policy=libvirt-to-host']
+             + (['--permanent'] if item.1 else [])
+             + ['--query-rich-rule=rule family="ipv4" source address="192.168.10.220/32"'
+                ~ ' destination address="192.168.10.1/32" port port="'
+                ~ item.0 ~ '" protocol="tcp" accept'] }}
+      register: model_bridge_firewall
+      changed_when: false
+      failed_when: model_bridge_firewall.rc not in [0, 1]
+      loop: "{{ [11434, 8178] | product([false, true]) | list }}"
+
+    - name: Allow only the K3s VM to reach the host bridges
+      ansible.builtin.command:
+        argv: "{{ item.cmd[:-1] + [item.cmd[-1] | replace('--query-', '--add-')] }}"
+      when: item.rc == 1
+      loop: "{{ model_bridge_firewall.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+
+    - name: Apply model API routing and certificate
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - "--kubeconfig={{ model_ingress_kubeconfig }}"
+          - apply
+          - -f
+          - "{{ playbook_dir }}/../clusters/platform/apps/model-apis/ingress.yaml"
+
+    - name: Wait for the private CA certificate
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - "--kubeconfig={{ model_ingress_kubeconfig }}"
+          - -n
+          - model-apis
+          - wait
+          - --for=condition=Ready
+          - --timeout=90s
+          - certificate/model-apis
+      changed_when: false
+
+    - name: Read live AdGuard DNS rewrites
+      ansible.builtin.uri:
+        url: http://127.0.0.1/control/rewrite/list
+        use_proxy: false
+      register: model_ingress_dns
+
+    - name: Add missing model API DNS records
+      ansible.builtin.uri:
+        url: http://127.0.0.1/control/rewrite/add
+        method: POST
+        body_format: json
+        body: "{{ item }}"
+        use_proxy: false
+      loop: "{{ model_ingress_records }}"
+      when: item not in model_ingress_dns.json
+      changed_when: true
+
 - name: Deploy Trilium on localhost
   hosts: localhost
   connection: local

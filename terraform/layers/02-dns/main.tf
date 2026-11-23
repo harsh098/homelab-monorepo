@@ -12,6 +12,8 @@ locals {
     "kube-api.${var.dns_domain}"  = var.k8s_ingress_ip
     "headlamp.${var.dns_domain}"  = var.k8s_ingress_ip
     "tekton.${var.dns_domain}"    = var.k8s_ingress_ip
+    "ollama.${var.dns_domain}"    = var.k8s_ingress_ip
+    "whisper.${var.dns_domain}"   = var.k8s_ingress_ip
   }
   dns_records = merge(local.default_dns_records, var.dns_records)
 }

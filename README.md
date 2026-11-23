@@ -71,9 +71,10 @@ individually from their directories:
   `Cluster`, Keycloak Operator, Keycloak CR, and create-only
   `KeycloakRealmImport`.
 - The platform Flux Kustomization reconciles controllers, identity, platform
-  tooling, ingress, and safeguards. `ansible/apps.yml` deploys OpenBao and
-  host applications separately; `ansible/infra.yml` only provisions host
-  infrastructure.
+  tooling, ingress, and safeguards. `ansible/infra.yml` only provisions host
+  infrastructure. Run `ansible-playbook -i ansible/inventory.ini ansible/apps.yml
+  --ask-become-pass` to deploy OpenBao, Ollama/Open WebUI, and Trilium in that
+  order. Tags are optional and only narrow the deployment to selected apps.
   Traefik is exposed through the K3s `LoadBalancer` service at
   `192.168.10.220`. Keycloak 26.7.3 uses a CloudNativePG-managed PostgreSQL
   cluster and receives its TLS certificate from the retained private CA.
@@ -835,6 +836,48 @@ Crossplane cannot restore a deleted CNPG PVC, reconstruct Keycloak realm data,
 or prevent another controller from deleting the database. Database durability
 belongs to CNPG, storage reclaim policy, backup/restore, and admission
 controls.
+
+## Run Ollama and Open WebUI
+Open WebUI uses the existing AdGuard DNS, Traefik HTTPS, and homelab CA at
+`https://ollama.platform.home.arpa`. Plain HTTP redirects to HTTPS.
+Sign in through the Platform Keycloak
+realm; the `kubectl-admin` realm role grants WebUI access. Open WebUI does
+not accept local password sign-in or registration.
+Ollama and Open WebUI run in rootless Podman on Bluefin. The raw Ollama API
+remains on `127.0.0.1:11434`. Traefik reaches WebUI over the libvirt
+management network at `192.168.10.1:18080`. The firewall permits the K3s node
+and rejects direct LAN access to that backend. The Ollama models and WebUI
+data are retained in named Podman volumes.
+Flux reconciles the WebUI ingress, certificate, and Keycloak client.
+`ansible/apps.yml` applies the OpenBao publisher with `--tags openbao` and
+configures the WebUI firewall and host stack with `--tags ollama`.
+For initial provisioning, configure the scoped OpenBao roles before deploying
+WebUI:
+
+python3 tools/configure-openbao-access.py --ollama-only
+ansible-playbook -i ansible/inventory.ini ansible/apps.yml \
+  --tags ollama --ask-become-pass
+Crossplane provisions the confidential Keycloak client, and the
+`ollama-oidc-client` PushSecret publishes it to
+`platform/keycloak/clients/ollama` in OpenBao. The WebUI session key is
+generated once at `platform/apps/ollama`. Neither value belongs in a local
+`.env` file or in Git.
+After the PushSecret is `Ready`, start or recreate the host stack from the
+repository root. The operator's kubeconfig must permit creating a short-lived
+token for `ollama/open-webui`. The start command passes that token on stdin to
+the one-shot `openbao-fetch` container. Only that container reads OpenBao.
+It stages the two values under `$XDG_RUNTIME_DIR/ollama-webui` with mode `0600`;
+WebUI reads them at startup through a read-only mount. A failed fetch leaves
+the running WebUI untouched. Rerun the start command after rotating either
+credential to reload it into WebUI.
+
+```bash
+bash apps/ollama/start.sh
+podman exec ollama ollama pull llama3.2:1b
+```
+
+Use the same start command after a Bluefin reboot. To stop the stack without
+deleting data, run `podman compose -f apps/ollama/compose.yaml stop`.
 
 ## Deploy host applications: Trilium
 

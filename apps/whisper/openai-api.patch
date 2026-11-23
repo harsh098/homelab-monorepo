@@ -1,0 +1,53 @@
+diff --git a/examples/server/server.cpp b/examples/server/server.cpp
+--- a/examples/server/server.cpp
++++ b/examples/server/server.cpp
+@@ -823,10 +823,29 @@
+     svr->Options(sparams.request_path + sparams.inference_path, [&](const Request &, Response &){
+     });
+ 
+-    svr->Post(sparams.request_path + sparams.inference_path, [&](const Request &req, Response &res){
++    const auto openai_path = sparams.request_path + "/v1/audio/transcriptions";
++    const auto model_id = [&] {
++        return std::filesystem::path(default_params.model).stem().string();
++    };
++    svr->Get(sparams.request_path + "/v1/models", [&](const Request &, Response &res){
++        std::lock_guard<std::mutex> lock(whisper_mutex);
++        const json model = {{"id", model_id()}, {"object", "model"},
++                            {"created", 0}, {"owned_by", "local"}};
++        const json models = {{"object", "list"}, {"data", json::array({model})}};
++        res.set_content(models.dump(), "application/json");
++    });
++    svr->Options(openai_path, [](const Request &, Response &){});
++
++    auto transcribe = [&](const Request &req, Response &res){
+         // acquire whisper model mutex lock
+         std::lock_guard<std::mutex> lock(whisper_mutex);
+ 
++        if (req.path == openai_path && req.has_file("model") && req.get_file_value("model").content != model_id()) {
++            res.status = 404;
++            res.set_content(R"({"error":{"message":"Unknown model. See /v1/models.","type":"invalid_request_error","code":"model_not_found"}})", "application/json");
++            return;
++        }
++
+         // first check user requested fields of the request
+         if (!req.has_file("file"))
+         {
+@@ -1171,7 +1189,9 @@
+             res.set_content(jres.dump(-1, ' ', false, json::error_handler_t::replace),
+                             "application/json");
+         }
+-    });
++    };
++    svr->Post(sparams.request_path + sparams.inference_path, transcribe);
++    svr->Post(openai_path, transcribe);
+     svr->Post(sparams.request_path + "/load", [&](const Request &req, Response &res){
+         std::lock_guard<std::mutex> lock(whisper_mutex);
+         state.store(SERVER_STATE_LOADING_MODEL);
+@@ -1208,6 +1228,7 @@
+         // initialize openvino encoder. this has no effect on whisper.cpp builds that don't have OpenVINO configured
+         whisper_ctx_init_openvino_encoder(ctx, nullptr, params.openvino_encode_device.c_str(), nullptr);
+ 
++        default_params.model = model;
+         state.store(SERVER_STATE_READY);
+         const std::string success = "Load was successful!";
+         res.set_content(success, "application/text");

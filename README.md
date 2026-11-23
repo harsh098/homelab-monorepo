@@ -880,6 +880,11 @@ language, set it in Vocalinux to skip Whisper's separate language-detection
 pass. On a different machine, first forward the port with
 `ssh -N -L 8178:127.0.0.1:8178 user@bluefin`.
 
+For OpenWhispr self-hosted dictation, enter `http://127.0.0.1:8178/v1` as
+the endpoint URL and `ggml-large-v3-turbo-q5_0` as the model ID. Leave the
+API key blank. The service supports `/v1/models` and
+`/v1/audio/transcriptions`; it does not serve assistant chat.
+
 The `encoder-cache` Podman volume retains OpenVINO's compiled model across
 restarts. Keep it between deploys to avoid recompiling on a cold start.
 

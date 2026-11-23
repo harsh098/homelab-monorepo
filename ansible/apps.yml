@@ -32,86 +32,26 @@
           - helmrelease/openbao
       changed_when: false
 
-- name: Deploy Ollama and Open WebUI on Bluefin
+- name: Deploy OpenVINO Whisper on Bluefin
   hosts: localhost
   connection: local
   gather_facts: false
-  tags: ollama
-  vars:
-    ollama_k3s_ip: "192.168.10.220"
-    ollama_backend_ip: "192.168.10.1"
-    ollama_backend_rule: >-
-      rule family="ipv4" source address="{{ ollama_k3s_ip }}/32"
-      destination address="{{ ollama_backend_ip }}/32" port port="18080" protocol="tcp" accept
+  tags: whisper
   tasks:
-    - name: Permit K3s in the libvirt-to-host policy
-      become: true
+    - name: Build and start the rootless Whisper service
       ansible.builtin.command:
-        argv: >-
-          {{ ['firewall-cmd', '--policy=libvirt-to-host',
-               '--add-rich-rule=' ~ ollama_backend_rule] + item }}
-      register: ollama_policy_rule
-      changed_when: "'ALREADY_ENABLED' not in ollama_policy_rule.stderr"
-      loop:
-        - ["--permanent"]
-        - []
-      loop_control:
-        label: "{{ item | first | default('runtime') }}"
+        argv: [podman, compose, up, -d, --build]
+        chdir: "{{ playbook_dir }}/../apps/whisper"
 
-    - name: Reject direct LAN access to Open WebUI's backend
-      become: true
-      ansible.posix.firewalld:
-        zone: FedoraWorkstation
-        rich_rule: >-
-          rule priority="-100" family="ipv4" destination address="{{ ollama_backend_ip }}/32"
-          port port="18080" protocol="tcp" reject
-        state: enabled
-        permanent: true
-        immediate: true
-
-    - name: Stage OpenBao credentials and start the rootless stack
-      ansible.builtin.command:
-        argv:
-          - bash
-          - "{{ playbook_dir }}/../apps/ollama/start.sh"
-
-    - name: Reconcile the Ollama model catalog
-      tags: ollama_models
-      block:
-        - name: Read the declared model list
-          ansible.builtin.include_vars:
-            file: "{{ playbook_dir }}/../apps/ollama/models.yml"
-            name: ollama_catalog
-
-        - name: Validate declared model names
-          ansible.builtin.assert:
-            that:
-              - ollama_catalog.ollama_models is sequence
-              - ollama_catalog.ollama_models is not string
-              - ollama_catalog.ollama_models is not mapping
-              - >-
-                (ollama_catalog.ollama_models | select('string') | select('match', ollama_model_pattern) | list)
-                == ollama_catalog.ollama_models
-              - (ollama_catalog.ollama_models | unique | length) == (ollama_catalog.ollama_models | length)
-            fail_msg: "models.yml must list unique Ollama names with explicit tags, e.g. qwen3-coder:30b."
-          vars:
-            ollama_model_pattern: '^[a-z0-9][a-z0-9._-]*(/[a-z0-9][a-z0-9._-]*)?:[A-Za-z0-9][A-Za-z0-9._-]*\Z'
-
-        - name: Wait for Ollama and list installed models
-          ansible.builtin.uri:
-            url: http://127.0.0.1:11434/api/tags
-            timeout: 5
-            use_proxy: false
-          register: ollama_model_inventory
-          until: ollama_model_inventory.status == 200
-          retries: 15
-          delay: 2
-
-        - name: Pull declared models that are missing
-          ansible.builtin.command:
-            argv: [podman, exec, ollama, ollama, pull, "{{ item }}"]
-          loop: "{{ ollama_catalog.ollama_models }}"
-          when: item not in (ollama_model_inventory.json.models | map(attribute='name') | list)
+    - name: Wait for Whisper to serve the transcription page
+      ansible.builtin.uri:
+        url: http://127.0.0.1:8178/
+        timeout: 5
+        use_proxy: false
+      register: whisper_page
+      until: whisper_page.status == 200
+      retries: 30
+      delay: 2
 
 - name: Deploy Trilium on localhost
   hosts: localhost

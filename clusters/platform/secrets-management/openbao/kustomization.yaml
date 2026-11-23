@@ -8,5 +8,4 @@ resources:
   - release.yaml
   - ingress.yaml
   - keycloak-push.yaml
-  - ollama-push.yaml
   - backup.yaml

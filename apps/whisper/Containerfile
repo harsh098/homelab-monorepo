@@ -1,0 +1,30 @@
+FROM docker.io/openvino/ubuntu24_dev:2026.3.0@sha256:35d8abfe06dbd84d994a7cb47860a4f09bf23c50d07da309b4554d72f944bdbe AS build
+USER root
+WORKDIR /build
+RUN git clone --depth 1 --branch v1.9.5 https://github.com/ggml-org/whisper.cpp.git whisper.cpp \
+    && test "$(git -C whisper.cpp rev-parse HEAD)" = d1be6fde11ac6e0407606b4e42fe72d34add8037 \
+    && cmake -S whisper.cpp -B out -DCMAKE_BUILD_TYPE=Release \
+        -DBUILD_SHARED_LIBS=OFF -DWHISPER_OPENVINO=ON -DWHISPER_BUILD_SERVER=ON \
+        -DWHISPER_BUILD_TESTS=OFF -DGGML_NATIVE=OFF \
+    && cmake --build out --parallel 4 --target whisper-server
+
+FROM docker.io/openvino/ubuntu24_dev:2026.3.0@sha256:35d8abfe06dbd84d994a7cb47860a4f09bf23c50d07da309b4554d72f944bdbe AS models
+USER root
+WORKDIR /models
+RUN set -eu; \
+    ggml=https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1; \
+    ir=https://huggingface.co/OpenVINO/whisper-base-fp16-ov/resolve/84fbe975a79a8c996fd32c036558f29e2db6670f; \
+    curl -fsSL --retry 3 "$ggml/ggml-base.bin" -o ggml-base.bin; \
+    curl -fsSL --retry 3 "$ir/openvino_encoder_model.xml" -o ggml-base-encoder-openvino.xml; \
+    curl -fsSL --retry 3 "$ir/openvino_encoder_model.bin" -o ggml-base-encoder-openvino.bin; \
+    printf '%s\n' \
+      '60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe  ggml-base.bin' \
+      '5920849e30a3af25bcb674c539862d418e1b7ba4fe666105fb66cfd97e4d450d  ggml-base-encoder-openvino.xml' \
+      '9ee2fa771d004d1af47ffc7da0909f2025d43b7df05e5c92532d959b9c2db234  ggml-base-encoder-openvino.bin' \
+      | sha256sum -c -
+
+FROM docker.io/openvino/ubuntu24_runtime:2026.3.0@sha256:11a050c003ca77e87d3f5c7665cc34a49e0373414d866f9a60e646f35cc9dd8d
+COPY --from=build /build/out/bin/whisper-server /usr/local/bin/whisper-server
+COPY --from=build /usr/lib/x86_64-linux-gnu/libgomp.so.1.0.0 /usr/lib/x86_64-linux-gnu/libgomp.so.1
+COPY --from=models /models/ /opt/whisper/models/
+ENTRYPOINT ["/usr/local/bin/whisper-server"]

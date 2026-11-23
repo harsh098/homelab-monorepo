@@ -46,7 +46,6 @@ individually from their directories:
   `terraform/layers/02-dns/adguard-managed/`. Default rewrites include
   `adguard.platform.home.arpa` -> `127.0.0.1`; and
   `headlamp.platform.home.arpa`, `keycloak.platform.home.arpa`,
-  `ollama.platform.home.arpa`,
   `openbao.platform.home.arpa`, `capacitor.platform.home.arpa`,
   `traefik.platform.home.arpa`, and `kube-api.platform.home.arpa` ->
   `192.168.10.220`. The `dns_records` variable maps hostnames to IPs,
@@ -73,7 +72,7 @@ individually from their directories:
 - The platform Flux Kustomization reconciles controllers, identity, platform
   tooling, ingress, and safeguards. `ansible/infra.yml` only provisions host
   infrastructure. Run `ansible-playbook -i ansible/inventory.ini ansible/apps.yml
-  --ask-become-pass` to deploy OpenBao, Ollama/Open WebUI, and Trilium in that
+  --ask-become-pass` to deploy OpenBao, Whisper, and Trilium in that
   order. Tags are optional and only narrow the deployment to selected apps.
   Traefik is exposed through the K3s `LoadBalancer` service at
   `192.168.10.220`. Keycloak 26.7.3 uses a CloudNativePG-managed PostgreSQL
@@ -837,57 +836,33 @@ or prevent another controller from deleting the database. Database durability
 belongs to CNPG, storage reclaim policy, backup/restore, and admission
 controls.
 
-## Run Ollama and Open WebUI
-Open WebUI uses the existing AdGuard DNS, Traefik HTTPS, and homelab CA at
-`https://ollama.platform.home.arpa`. Plain HTTP redirects to HTTPS.
-Sign in through the Platform Keycloak
-realm; the `kubectl-admin` realm role grants WebUI access. Open WebUI does
-not accept local password sign-in or registration.
-Ollama and Open WebUI run in rootless Podman on Bluefin. The raw Ollama API
-remains on `127.0.0.1:11434`. Traefik reaches WebUI over the libvirt
-management network at `192.168.10.1:18080`. The firewall permits the K3s node
-and rejects direct LAN access to that backend. The Ollama models and WebUI
-data are retained in named Podman volumes.
-Flux reconciles the WebUI ingress, certificate, and Keycloak client.
-`ansible/apps.yml` applies the OpenBao publisher with `--tags openbao` and
-configures the WebUI firewall and host stack with `--tags ollama`.
-For initial provisioning, configure the scoped OpenBao roles before deploying
-WebUI:
+## Run Whisper with OpenVINO
 
-python3 tools/configure-openbao-access.py --ollama-only
-ansible-playbook -i ansible/inventory.ini ansible/apps.yml \
-  --tags ollama --ask-become-pass
-Crossplane provisions the confidential Keycloak client, and the
-`ollama-oidc-client` PushSecret publishes it to
-`platform/keycloak/clients/ollama` in OpenBao. The WebUI session key is
-generated once at `platform/apps/ollama`. Neither value belongs in a local
-`.env` file or in Git.
-After the PushSecret is `Ready`, start or recreate the host stack from the
-repository root. The operator's kubeconfig must permit creating a short-lived
-token for `ollama/open-webui`. The start command passes that token on stdin to
-the one-shot `openbao-fetch` container. Only that container reads OpenBao.
-It stages the two values under `$XDG_RUNTIME_DIR/ollama-webui` with mode `0600`;
-WebUI reads them at startup through a read-only mount. A failed fetch leaves
-the running WebUI untouched. Rerun the start command after rotating either
-credential to reload it into WebUI.
+Whisper runs on Bluefin in rootless Podman. OpenVINO runs the multilingual
+`base` encoder on the Intel iGPU; whisper.cpp runs the decoder on CPU.
+The Containerfile pins whisper.cpp, OpenVINO, and both model artifacts.
+
+The upload page is at `http://127.0.0.1:8178/`. The service has no
+authentication and stays on loopback; for another machine, use SSH port
+forwarding rather than publishing the port on the LAN.
+
+`ansible/apps.yml` deploys Whisper by default. To redeploy only Whisper:
 
 ```bash
-bash apps/ollama/start.sh
+ansible-playbook -i ansible/inventory.ini ansible/apps.yml --tags whisper
 ```
 
-Deploy models through Open WebUI or list their explicit `name:tag` references
-in `apps/ollama/models.yml`. `ansible/apps.yml` pulls missing declared models
-on a normal deployment. It skips existing models, does not refresh installed
-tags, and does not uninstall anything when a model is removed from the file.
-
-To apply a catalog change without restarting WebUI or deploying the other apps:
+The service accepts audio through the browser or the `/inference` endpoint.
+Convert other audio formats to mono 16 kHz WAV locally:
 
 ```bash
-ansible-playbook -i ansible/inventory.ini ansible/apps.yml --tags ollama_models
+ffmpeg -i recording.m4a -ar 16000 -ac 1 -c:a pcm_s16le recording.wav
+curl -fsS -F file=@recording.wav -F response_format=json \
+  http://127.0.0.1:8178/inference
 ```
 
-Use the same start command after a Bluefin reboot. To stop the stack without
-deleting data, run `podman compose -f apps/ollama/compose.yaml stop`.
+For OpenVINO CPU encoding on Bluefin, set `WHISPER_OPENVINO_DEVICE=CPU` when
+deploying. The default is `GPU` using `/dev/dri/renderD128`.
 
 ## Deploy host applications: Trilium
 

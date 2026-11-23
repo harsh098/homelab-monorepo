@@ -21,6 +21,8 @@ spec:
     serviceAccountsEnabled: false
     validRedirectUris:
       - https://ollama.platform.home.arpa/oauth/oidc/login/callback
+    validPostLogoutRedirectUris:
+      - https://ollama.platform.home.arpa/auth
     webOrigins:
       - https://ollama.platform.home.arpa
   providerConfigRef:

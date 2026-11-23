@@ -873,7 +873,17 @@ credential to reload it into WebUI.
 
 ```bash
 bash apps/ollama/start.sh
-podman exec ollama ollama pull llama3.2:1b
+```
+
+Deploy models through Open WebUI or list their explicit `name:tag` references
+in `apps/ollama/models.yml`. `ansible/apps.yml` pulls missing declared models
+on a normal deployment. It skips existing models, does not refresh installed
+tags, and does not uninstall anything when a model is removed from the file.
+
+To apply a catalog change without restarting WebUI or deploying the other apps:
+
+```bash
+ansible-playbook -i ansible/inventory.ini ansible/apps.yml --tags ollama_models
 ```
 
 Use the same start command after a Bluefin reboot. To stop the stack without

@@ -1,6 +1,6 @@
 services:
   whisper:
-    image: localhost/homelab-whisper:1.9.5-openvino-2026.3.0
+    image: localhost/homelab-whisper:1.9.5-large-v3-turbo-openvino-2026.3.0
     build:
       context: .
       dockerfile: Containerfile
@@ -10,7 +10,7 @@ services:
       - --port
       - "8080"
       - --model
-      - /opt/whisper/models/ggml-small.bin
+      - /opt/whisper/models/ggml-large-v3-turbo-q5_0.bin
       - --ov-e-device
       - "${WHISPER_OPENVINO_DEVICE:-GPU}"
       - --no-gpu
@@ -29,7 +29,7 @@ services:
     read_only: true
     tmpfs:
       - /tmp:size=512m,mode=1777
-      - /opt/whisper/models/ggml-small-encoder-openvino-cache:mode=1777
+      - /opt/whisper/models/ggml-large-v3-turbo-q5_0-encoder-openvino-cache:mode=1777
     cap_drop:
       - ALL
     security_opt:

@@ -839,7 +839,8 @@ controls.
 ## Run Whisper with OpenVINO
 
 Whisper runs on Bluefin in rootless Podman. OpenVINO runs the multilingual
-`small` encoder on the Intel iGPU; whisper.cpp runs the decoder on CPU.
+`large-v3-turbo` FP16 encoder on the Intel iGPU; whisper.cpp runs the
+`q5_0` decoder on CPU.
 The Containerfile pins whisper.cpp, OpenVINO, and both model artifacts.
 
 The upload page is at `http://127.0.0.1:8178/`. The service has no
@@ -859,6 +860,17 @@ input; no local conversion is needed.
 ```bash
 curl -fsS -F file=@recording.flac -F response_format=json \
   http://127.0.0.1:8178/inference
+```
+
+Whisper's automatic language detection picks one language for the request.
+For Hindi-heavy Hindi/English recordings, try a Hindi hint and a bilingual
+prompt. This can preserve English words alongside Hindi in Devanagari, but
+does not guarantee accurate transcription at language switches:
+
+```bash
+curl -fsS -F file=@recording.flac -F language=hi -F response_format=vtt \
+  -F 'prompt=नमस्ते, आप कैसे हैं? This conversation switches between Hindi and English. हिंदी देवनागरी में लिखें, and keep English words in English.' \
+  http://127.0.0.1:8178/inference > recording.vtt
 ```
 
 For OpenVINO CPU encoding on Bluefin, set `WHISPER_OPENVINO_DEVICE=CPU` when

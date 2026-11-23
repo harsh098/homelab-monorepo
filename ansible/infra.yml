@@ -50,6 +50,25 @@
       loop_control:
         label: "{{ item }}"
 
+    - name: Restrict the Open WebUI backend to the K3s management network
+      become: true
+      ansible.posix.firewalld:
+        zone: "{{ item.zone }}"
+        rich_rule: "{{ item.rule }}"
+        state: enabled
+        permanent: true
+        immediate: true
+      loop:
+        - zone: libvirt-routed
+          rule: >-
+            rule family="ipv4" source address="{{ firewall_k3s_ingress_ip }}/32"
+            destination address="{{ network_address }}/32" port port="18080" protocol="tcp" accept
+        - zone: FedoraWorkstation
+          rule: >-
+            rule priority="-100" family="ipv4" destination address="{{ network_address }}/32"
+            port port="18080" protocol="tcp" reject
+      tags: ollama_webui_backend
+
     - name: Ensure the LAN to K3s ingress policy is installed
       become: true
       ansible.builtin.copy:

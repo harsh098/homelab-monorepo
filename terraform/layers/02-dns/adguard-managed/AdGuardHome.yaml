@@ -25,7 +25,7 @@
   - "answer": "192.168.10.220"
     "domain": "kube-api.platform.home.arpa"
     "enabled": true
-  - "answer": "192.168.1.4"
+  - "answer": "192.168.10.220"
     "domain": "ollama.platform.home.arpa"
     "enabled": true
   - "answer": "192.168.10.220"

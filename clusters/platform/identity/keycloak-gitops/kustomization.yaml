@@ -6,4 +6,5 @@ resources:
   - tekton-oidc.yaml
   - identities.yaml
   - openbao-oidc.yaml
+  - ollama-oidc.yaml
   - rbac.yaml

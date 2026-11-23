@@ -43,9 +43,10 @@ individually from their directories:
   address `192.168.1.4`. The image is pinned to
   `adguard/adguardhome:v0.107.79@sha256:aba9e3bf0613be3ba3755e1fc311b126e2c24bec25e18b6483894a88283074f0`.
   Terraform manages the persistent paths under
-  `terraform/layers/02-dns/adguard-managed/`: the generated source
-  `adguard.platform.home.arpa` -> `192.168.1.4`; and
+  `terraform/layers/02-dns/adguard-managed/`. Default rewrites include
+  `adguard.platform.home.arpa` -> `127.0.0.1`; and
   `headlamp.platform.home.arpa`, `keycloak.platform.home.arpa`,
+  `ollama.platform.home.arpa`,
   `openbao.platform.home.arpa`, `capacitor.platform.home.arpa`,
   `traefik.platform.home.arpa`, and `kube-api.platform.home.arpa` ->
   `192.168.10.220`. The `dns_records` variable maps hostnames to IPs,

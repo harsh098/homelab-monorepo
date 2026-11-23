@@ -3,3 +3,4 @@ kind: Kustomization
 resources:
   - headlamp
   - tekton-dashboard
+  - ollama

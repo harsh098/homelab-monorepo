@@ -1,0 +1,48 @@
+apiVersion: openidclient.keycloak.crossplane.io/v1alpha2
+kind: Client
+metadata:
+  name: platform-ollama
+spec:
+  deletionPolicy: Orphan
+  writeConnectionSecretToRef:
+    name: ollama-oidc-client
+    namespace: keycloak
+  forProvider:
+    realmId: Platform
+    clientId: ollama
+    name: Ollama Open WebUI
+    accessType: CONFIDENTIAL
+    clientAuthenticatorType: client-secret
+    enabled: true
+    standardFlowEnabled: true
+    pkceCodeChallengeMethod: S256
+    implicitFlowEnabled: false
+    directAccessGrantsEnabled: false
+    serviceAccountsEnabled: false
+    validRedirectUris:
+      - https://ollama.platform.home.arpa/oauth/oidc/login/callback
+    webOrigins:
+      - https://ollama.platform.home.arpa
+  providerConfigRef:
+    name: platform-keycloak
+---
+apiVersion: openidgroup.keycloak.crossplane.io/v1alpha1
+kind: UserRealmRoleProtocolMapper
+metadata:
+  name: platform-ollama-roles
+spec:
+  deletionPolicy: Delete
+  forProvider:
+    realmId: Platform
+    clientIdRef:
+      name: platform-ollama
+      policy:
+        resolve: Always
+    name: ollama_roles
+    claimName: ollama_roles
+    multivalued: true
+    addToIdToken: true
+    addToAccessToken: true
+    addToUserinfo: true
+  providerConfigRef:
+    name: platform-keycloak

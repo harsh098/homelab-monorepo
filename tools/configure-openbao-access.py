@@ -13,7 +13,6 @@ from __future__ import annotations
 import argparse
 import base64
 import json
-import secrets
 import ssl
 import subprocess
 import urllib.error
@@ -93,61 +92,17 @@ def _ensure_mounts(context: ssl.SSLContext, base: str, token: str) -> None:
         raise RuntimeError("platform/ is not a KV v2 mount")
 
 
-def _configure_ollama(context: ssl.SSLContext, base: str, token: str) -> None:
-    client = "keycloak/clients/ollama"
-    session = "apps/ollama"
-    publisher = f'''path "platform/data/{client}" {{
-  capabilities = ["create", "read", "update"]
-}}
-path "platform/metadata/{client}" {{
-  capabilities = ["create", "read", "update"]
-}}
-'''
-    reader = f'''path "platform/data/{client}" {{
-  capabilities = ["read"]
-}}
-path "platform/data/{session}" {{
-  capabilities = ["read"]
-}}
-'''
-    for name, policy, service_account, namespace in (
-        ("ollama-client-publisher", publisher, "openbao-keycloak-ollama-publisher", "keycloak"),
-        ("ollama-webui-reader", reader, "open-webui", "ollama"),
-    ):
-        _request(context, base, token, "PUT", f"sys/policies/acl/{name}", {"policy": policy})
-        _request(context, base, token, "POST", f"auth/kubernetes/role/{name}", {
-            "bound_service_account_names": [service_account],
-            "bound_service_account_namespaces": [namespace],
-            "audience": "vault",
-            "token_policies": [name],
-            "token_ttl": "15m",
-            "token_max_ttl": "1h",
-        })
-    path = f"platform/data/{session}"
-    current = _request(context, base, token, "GET", path, allowed=(200, 404))
-    if not current.get("data"):
-        _request(context, base, token, "POST", path, {
-            "options": {"cas": 0},
-            "data": {"webui_secret_key": secrets.token_urlsafe(48)},
-        })
-
-
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project", default="learninggcp-470023")
     parser.add_argument("--kubeconfig", default="terraform/layers/03-compute/kubeconfig")
     parser.add_argument("--ca-file", type=Path, default=CA_FILE)
     parser.add_argument("--openbao-url", default=OPENBAO)
-    parser.add_argument("--ollama-only", action="store_true", help="configure only Ollama's OpenBao access")
     args = parser.parse_args()
     ca_pem = args.ca_file.expanduser().read_text()
     context = ssl.create_default_context(cafile=str(args.ca_file.expanduser()))
     token = _root_token(args.project)
     base = args.openbao_url.rstrip("/")
-    if args.ollama_only:
-        _configure_ollama(context, base, token)
-        print("OpenBao Ollama publisher, reader, and session key configured")
-        return 0
     client_secret = _oidc_client_secret(args.kubeconfig)
     _ensure_mounts(context, base, token)
 

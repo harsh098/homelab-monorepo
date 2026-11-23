@@ -13,14 +13,14 @@ USER root
 WORKDIR /models
 RUN set -eu; \
     ggml=https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1; \
-    ir=https://huggingface.co/OpenVINO/whisper-base-fp16-ov/resolve/84fbe975a79a8c996fd32c036558f29e2db6670f; \
-    curl -fsSL --retry 3 "$ggml/ggml-base.bin" -o ggml-base.bin; \
-    curl -fsSL --retry 3 "$ir/openvino_encoder_model.xml" -o ggml-base-encoder-openvino.xml; \
-    curl -fsSL --retry 3 "$ir/openvino_encoder_model.bin" -o ggml-base-encoder-openvino.bin; \
+    ir=https://huggingface.co/OpenVINO/whisper-small-fp16-ov/resolve/2410d022171ca8a97343182f88eec8807a324db9; \
+    curl -fsSL --retry 3 "$ggml/ggml-small.bin" -o ggml-small.bin; \
+    curl -fsSL --retry 3 "$ir/openvino_encoder_model.xml" -o ggml-small-encoder-openvino.xml; \
+    curl -fsSL --retry 3 "$ir/openvino_encoder_model.bin" -o ggml-small-encoder-openvino.bin; \
     printf '%s\n' \
-      '60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe  ggml-base.bin' \
-      '5920849e30a3af25bcb674c539862d418e1b7ba4fe666105fb66cfd97e4d450d  ggml-base-encoder-openvino.xml' \
-      '9ee2fa771d004d1af47ffc7da0909f2025d43b7df05e5c92532d959b9c2db234  ggml-base-encoder-openvino.bin' \
+      '1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b  ggml-small.bin' \
+      '6be017fe6d700dbcac71dbc888068afa9dcfaf0aaac17382314f96d87f965a02  ggml-small-encoder-openvino.xml' \
+      '771c2f08bc68f51d19d0c1e5ce13111ed9828a7e475df98eddb4043dd756f3f2  ggml-small-encoder-openvino.bin' \
       | sha256sum -c -
 
 FROM docker.io/openvino/ubuntu24_runtime:2026.3.0@sha256:11a050c003ca77e87d3f5c7665cc34a49e0373414d866f9a60e646f35cc9dd8d

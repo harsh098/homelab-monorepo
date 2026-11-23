@@ -839,7 +839,7 @@ controls.
 ## Run Whisper with OpenVINO
 
 Whisper runs on Bluefin in rootless Podman. OpenVINO runs the multilingual
-`base` encoder on the Intel iGPU; whisper.cpp runs the decoder on CPU.
+`small` encoder on the Intel iGPU; whisper.cpp runs the decoder on CPU.
 The Containerfile pins whisper.cpp, OpenVINO, and both model artifacts.
 
 The upload page is at `http://127.0.0.1:8178/`. The service has no

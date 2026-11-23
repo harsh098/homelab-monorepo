@@ -10,7 +10,7 @@ services:
       - --port
       - "8080"
       - --model
-      - /opt/whisper/models/ggml-base.bin
+      - /opt/whisper/models/ggml-small.bin
       - --ov-e-device
       - "${WHISPER_OPENVINO_DEVICE:-GPU}"
       - --no-gpu
@@ -29,7 +29,7 @@ services:
     read_only: true
     tmpfs:
       - /tmp:size=512m,mode=1777
-      - /opt/whisper/models/ggml-base-encoder-openvino-cache:mode=1777
+      - /opt/whisper/models/ggml-small-encoder-openvino-cache:mode=1777
     cap_drop:
       - ALL
     security_opt:

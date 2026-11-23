@@ -1,8 +1,10 @@
 FROM docker.io/openvino/ubuntu24_dev:2026.3.0@sha256:35d8abfe06dbd84d994a7cb47860a4f09bf23c50d07da309b4554d72f944bdbe AS build
 USER root
 WORKDIR /build
+COPY pcm-wav-fast-path.patch /build/
 RUN git clone --depth 1 --branch v1.9.5 https://github.com/ggml-org/whisper.cpp.git whisper.cpp \
     && test "$(git -C whisper.cpp rev-parse HEAD)" = d1be6fde11ac6e0407606b4e42fe72d34add8037 \
+    && git -C whisper.cpp apply /build/pcm-wav-fast-path.patch \
     && cmake -S whisper.cpp -B out -DCMAKE_BUILD_TYPE=Release \
         -DBUILD_SHARED_LIBS=OFF -DWHISPER_OPENVINO=ON -DWHISPER_BUILD_SERVER=ON \
         -DWHISPER_BUILD_TESTS=OFF -DGGML_NATIVE=OFF \
@@ -29,6 +31,7 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends ffmpeg \
     && rm -rf /var/lib/apt/lists/*
 COPY --chmod=0755 ffmpeg-local /usr/local/bin/ffmpeg
+RUN install -d -o openvino -g openvino /opt/whisper/models/ggml-large-v3-turbo-q5_0-encoder-openvino-cache
 USER openvino
 COPY --from=build /build/out/bin/whisper-server /usr/local/bin/whisper-server
 COPY --from=build /usr/lib/x86_64-linux-gnu/libgomp.so.1.0.0 /usr/lib/x86_64-linux-gnu/libgomp.so.1

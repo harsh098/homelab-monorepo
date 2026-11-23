@@ -1,0 +1,27 @@
+diff --git a/examples/server/server.cpp b/examples/server/server.cpp
+--- a/examples/server/server.cpp
++++ b/examples/server/server.cpp
+@@ -849,7 +849,12 @@
+         std::vector<std::vector<float>> pcmf32s; // stereo-channel F32 PCM
+ 
+-        if (sparams.ffmpeg_converter) {
+-            // if file is not wav, convert to wav
++        // Dictation clients already send PCM WAV. Decode it in memory first,
++        // leaving FFmpeg as the fallback for other formats or WAV layouts.
++        const auto & bytes = audio_file.content;
++        const bool decoded = sparams.ffmpeg_converter && bytes.size() >= 12 &&
++            bytes.compare(0, 4, "RIFF") == 0 && bytes.compare(8, 4, "WAVE") == 0 &&
++            ::read_audio_data(bytes.data(), bytes.size(), pcmf32, pcmf32s, params.diarize);
++        if (!decoded && sparams.ffmpeg_converter) {
+             // write to temporary file
+             const std::string temp_filename = generate_temp_filename(sparams.tmp_dir, "whisper-server", ".wav");
+             std::ofstream temp_file{temp_filename, std::ios::binary};
+@@ -878,7 +883,7 @@
+             }
+             // remove temp file
+             std::remove(temp_filename.c_str());
+-        } else {
++        } else if (!decoded) {
+             if (!::read_audio_data(audio_file.content.data(), audio_file.content.size(), pcmf32, pcmf32s, params.diarize)) {
+                 fprintf(stderr, "error: failed to read audio data\n");
+                 const std::string error_resp = "{\"error\":\"failed to read audio data\"}";

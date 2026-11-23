@@ -854,8 +854,8 @@ ansible-playbook -i ansible/inventory.ini ansible/apps.yml --tags whisper
 ```
 
 Upload WAV, FLAC, MP3, M4A, or other supported audio through the browser or
-the `/inference` endpoint. The server converts uploads to Whisper's 16 kHz PCM
-input; no local conversion is needed.
+the `/inference` endpoint. WAV is decoded in memory when supported; FFmpeg
+converts other uploads to 16 kHz PCM. No local conversion is needed.
 
 ```bash
 curl -fsS -F file=@recording.flac -F response_format=json \
@@ -872,6 +872,16 @@ curl -fsS -F file=@recording.flac -F language=hi -F response_format=vtt \
   -F 'prompt=नमस्ते, आप कैसे हैं? This conversation switches between Hindi and English. हिंदी देवनागरी में लिखें, and keep English words in English.' \
   http://127.0.0.1:8178/inference > recording.vtt
 ```
+
+In [Vocalinux Remote API](https://vocalinux.com/remote-api/), set the base URL
+to `http://127.0.0.1:8178` and select **Whisper.cpp (`/inference`)**. Vocalinux
+sends 16 kHz mono WAV, so these requests skip FFmpeg. If you know the spoken
+language, set it in Vocalinux to skip Whisper's separate language-detection
+pass. On a different machine, first forward the port with
+`ssh -N -L 8178:127.0.0.1:8178 user@bluefin`.
+
+The `encoder-cache` Podman volume retains OpenVINO's compiled model across
+restarts. Keep it between deploys to avoid recompiling on a cold start.
 
 For OpenVINO CPU encoding on Bluefin, set `WHISPER_OPENVINO_DEVICE=CPU` when
 deploying. The default is `GPU` using `/dev/dri/renderD128`.

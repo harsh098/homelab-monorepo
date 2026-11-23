@@ -70,12 +70,10 @@ individually from their directories:
   and External Secrets installation. Flux owns the CNPG operator, CNPG
   `Cluster`, Keycloak Operator, Keycloak CR, and create-only
   `KeycloakRealmImport`.
-- The platform Flux Kustomization owns platform services only:
-  `controllers/` installs controllers, `identity/` holds Keycloak and
-  identity GitOps, `secrets-management/` holds OpenBao, `apps/` holds
-  Headlamp (platform tooling), and `policies/` holds safeguards. Host
-  applications are deployed separately through `ansible/apps.yml`; the
-  platform Flux Kustomization does not reconcile them.
+- The platform Flux Kustomization reconciles controllers, identity, platform
+  tooling, ingress, and safeguards. `ansible/apps.yml` deploys OpenBao and
+  host applications separately; `ansible/infra.yml` only provisions host
+  infrastructure.
   Traefik is exposed through the K3s `LoadBalancer` service at
   `192.168.10.220`. Keycloak 26.7.3 uses a CloudNativePG-managed PostgreSQL
   cluster and receives its TLS certificate from the retained private CA.
@@ -599,10 +597,19 @@ available independently of any future secrets manager.
 
 ### OpenBao
 
-Flux installs OpenBao 2.7.1 using chart 0.30.3 in `openbao`. The Helm chart's
-Raft mode requires `ha.enabled`, but `replicas: 1` runs exactly one server:
-there is no high availability. Its 8Gi PVC uses `local-path-retain`; the PV
-and its data remain if the Helm release is removed. Traefik serves
+Deploy OpenBao with `ansible/apps.yml`; the existing Flux Helm controller
+reconciles the app playbook's HelmRelease. On an existing cluster, run this
+before publishing the change that removes OpenBao from the platform Flux
+inventory. The app play marks those existing resources exempt from updates
+and pruning by the old inventory; do not uninstall the release or recreate its volumes.
+
+```bash
+ansible-playbook -i ansible/inventory.ini ansible/apps.yml --tags openbao
+```
+
+OpenBao 2.7.1 uses chart 0.30.3. Raft mode requires `ha.enabled`, but
+`replicas: 1` runs exactly one server. Its 8Gi PVC uses `local-path-retain`;
+the PV and its data remain if the Helm release is removed. Traefik serves
 `https://openbao.platform.home.arpa` with the homelab private CA.
 
 Clients must trust the homelab private CA. On Fedora, install only its public
@@ -831,10 +838,9 @@ controls.
 
 ## Deploy host applications: Trilium
 
-`ansible/apps.yml` is separate from platform bootstrap. Its first application
-is Trilium on the local Docker host. The platform prerequisite is an initialized,
-unsealed OpenBao with the `platform` KV v2 mount. Docker Compose and OpenTofu
-must be installed on the host.
+Run the Trilium play on the local Docker host with `--tags trilium`. It
+requires an initialized, unsealed OpenBao with the `platform` KV v2 mount,
+plus Docker Compose and OpenTofu.
 
 `terraform/modules/dns_record` accepts `zone_id`, fully qualified `name`,
 `type`, and `content`; `proxied` defaults to `false` and `ttl` defaults to
@@ -869,7 +875,7 @@ into the child module without replacing the record.
 
    ```bash
    ansible-playbook -i ansible/inventory.ini ansible/apps.yml \
-     --ask-become-pass
+     --tags trilium --ask-become-pass
    ```
 
    `tools/mint-trilium-vault-token.py` reads the existing GCP-held recovery
@@ -901,7 +907,7 @@ into the child module without replacing the record.
 
    ```bash
    ansible-playbook -i ansible/inventory.ini ansible/apps.yml \
-     --ask-become-pass -e trilium_public_enabled=true
+     --tags trilium --ask-become-pass -e trilium_public_enabled=true
    ```
 
    Rerunning without the flag keeps an already-running connector active;
@@ -936,7 +942,7 @@ client-side encrypted. Restrict access to the bucket, key, Secret Manager
 secret, host credential file, and state. Keep the KMS key versions enabled
 for the lifetime of the backups.
 
-`ansible/apps.yml --ask-become-pass` installs the key as
+`ansible/apps.yml --tags trilium --ask-become-pass` installs the key as
 `/etc/homelab/trilium-backup-gcs.json` (root-only), a
 `trilium-backup.service`, and a persistent daily timer scheduled for
 03:15 UTC (up to 10 minutes randomized delay). The timer is **not active

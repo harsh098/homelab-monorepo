@@ -1,14 +1,91 @@
 ---
+- name: Deploy OpenBao on K3s
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tags: openbao
+  vars:
+    openbao_kubeconfig: "{{ playbook_dir }}/../terraform/layers/03-compute/kubeconfig"
+  tasks:
+    - name: Apply OpenBao chart, ingress, secret publishers, and backups
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - "--kubeconfig={{ openbao_kubeconfig }}"
+          - apply
+          - --server-side
+          - --field-manager=homelab-apps
+          - --force-conflicts
+          - -k
+          - "{{ playbook_dir }}/../clusters/platform/secrets-management/openbao"
+
+    - name: Wait for the OpenBao Helm release
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - "--kubeconfig={{ openbao_kubeconfig }}"
+          - -n
+          - openbao
+          - wait
+          - --for=condition=Ready
+          - --timeout=300s
+          - helmrelease/openbao
+      changed_when: false
+
+- name: Deploy Ollama and Open WebUI on Bluefin
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tags: ollama
+  vars:
+    ollama_k3s_ip: "192.168.10.220"
+    ollama_backend_ip: "192.168.10.1"
+    ollama_backend_rule: >-
+      rule family="ipv4" source address="{{ ollama_k3s_ip }}/32"
+      destination address="{{ ollama_backend_ip }}/32" port port="18080" protocol="tcp" accept
+  tasks:
+    - name: Permit K3s in the libvirt-to-host policy
+      become: true
+      ansible.builtin.command:
+        argv: >-
+          {{ ['firewall-cmd', '--policy=libvirt-to-host',
+               '--add-rich-rule=' ~ ollama_backend_rule] + item }}
+      register: ollama_policy_rule
+      changed_when: "'ALREADY_ENABLED' not in ollama_policy_rule.stderr"
+      loop:
+        - ["--permanent"]
+        - []
+      loop_control:
+        label: "{{ item | first | default('runtime') }}"
+
+    - name: Reject direct LAN access to Open WebUI's backend
+      become: true
+      ansible.posix.firewalld:
+        zone: FedoraWorkstation
+        rich_rule: >-
+          rule priority="-100" family="ipv4" destination address="{{ ollama_backend_ip }}/32"
+          port port="18080" protocol="tcp" reject
+        state: enabled
+        permanent: true
+        immediate: true
+
+    - name: Stage OpenBao credentials and start the rootless stack
+      ansible.builtin.command:
+        argv:
+          - bash
+          - "{{ playbook_dir }}/../apps/ollama/start.sh"
+
 - name: Deploy Trilium on localhost
   hosts: localhost
   connection: local
   gather_facts: false
+  tags: trilium
   vars:
     apps_layer_dir: "{{ playbook_dir }}/../terraform/layers/07-apps"
     trilium_compose_dir: /opt/homelab/apps/trilium
     trilium_token_file: "{{ trilium_compose_dir }}/trilium-tunnel-token"
     # Only opt in after initializing Trilium and setting its password via 127.0.0.1:8080.
-    # Example: ansible-playbook -i ansible/inventory.ini ansible/apps.yml -e trilium_public_enabled=true
+    # Example: ansible-playbook -i ansible/inventory.ini ansible/apps.yml --tags trilium -e trilium_public_enabled=true
     trilium_public_enabled: false
   tasks:
     - name: Apply apps layer with a scoped OpenBao token

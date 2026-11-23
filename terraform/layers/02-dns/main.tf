@@ -5,6 +5,7 @@ locals {
   work_dir         = "${local.managed_data_dir}/work"
   default_dns_records = {
     "adguard.${var.dns_domain}"   = "127.0.0.1"
+    "ollama.${var.dns_domain}"    = var.host_lan_ip
     "keycloak.${var.dns_domain}"  = var.k8s_ingress_ip
     "openbao.${var.dns_domain}"   = var.k8s_ingress_ip
     "capacitor.${var.dns_domain}" = var.k8s_ingress_ip

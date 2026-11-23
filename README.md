@@ -852,12 +852,12 @@ forwarding rather than publishing the port on the LAN.
 ansible-playbook -i ansible/inventory.ini ansible/apps.yml --tags whisper
 ```
 
-The service accepts audio through the browser or the `/inference` endpoint.
-Convert other audio formats to mono 16 kHz WAV locally:
+Upload WAV, FLAC, MP3, M4A, or other supported audio through the browser or
+the `/inference` endpoint. The server converts uploads to Whisper's 16 kHz PCM
+input; no local conversion is needed.
 
 ```bash
-ffmpeg -i recording.m4a -ar 16000 -ac 1 -c:a pcm_s16le recording.wav
-curl -fsS -F file=@recording.wav -F response_format=json \
+curl -fsS -F file=@recording.flac -F response_format=json \
   http://127.0.0.1:8178/inference
 ```
 

@@ -18,6 +18,9 @@ services:
       - "4"
       - --language
       - auto
+      - --convert
+      - --tmp-dir
+      - /tmp
     ports:
       - "127.0.0.1:8178:8080"
     devices:
@@ -25,7 +28,7 @@ services:
     restart: unless-stopped
     read_only: true
     tmpfs:
-      - /tmp
+      - /tmp:size=512m,mode=1777
       - /opt/whisper/models/ggml-base-encoder-openvino-cache:mode=1777
     cap_drop:
       - ALL

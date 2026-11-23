@@ -1,0 +1,5 @@
+#!/bin/sh
+# whisper-server passes one temporary upload as input. Disallow network and
+# playlist demuxers so conversion only reads the uploaded audio container.
+exec /usr/bin/ffmpeg -nostdin -protocol_whitelist file \
+    -format_whitelist aac,aiff,flac,matroska,webm,mov,mp3,ogg,wav "$@"

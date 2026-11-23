@@ -1,7 +1,21 @@
 diff --git a/examples/server/server.cpp b/examples/server/server.cpp
 --- a/examples/server/server.cpp
 +++ b/examples/server/server.cpp
-@@ -823,10 +823,29 @@
+@@ -779,13 +779,6 @@
+     -F response_format="json"
+         </pre>
+ 
+-        <h2>/load</h2>
+-        <pre>
+-    curl 127.0.0.1:)" + std::to_string(sparams.port) + R"(/load \
+-    -H "Content-Type: multipart/form-data" \
+-    -F model="&lt;path-to-model-file&gt;"
+-        </pre>
+-
+         <div>
+             <h2>Try it out</h2>
+             <form action=")" + sparams.request_path + sparams.inference_path + R"(" method="POST" enctype="multipart/form-data">
+@@ -823,10 +816,29 @@
      svr->Options(sparams.request_path + sparams.inference_path, [&](const Request &, Response &){
      });
  
@@ -32,22 +46,55 @@ diff --git a/examples/server/server.cpp b/examples/server/server.cpp
          // first check user requested fields of the request
          if (!req.has_file("file"))
          {
-@@ -1171,7 +1189,9 @@
+@@ -1171,48 +1183,8 @@
              res.set_content(jres.dump(-1, ' ', false, json::error_handler_t::replace),
                              "application/json");
          }
 -    });
+-    svr->Post(sparams.request_path + "/load", [&](const Request &req, Response &res){
+-        std::lock_guard<std::mutex> lock(whisper_mutex);
+-        state.store(SERVER_STATE_LOADING_MODEL);
+-        if (!req.has_file("model"))
+-        {
+-            fprintf(stderr, "error: no 'model' field in the request\n");
+-            const std::string error_resp = "{\"error\":\"no 'model' field in the request\"}";
+-            res.status = 400;
+-            res.set_content(error_resp, "application/json");
+-            return;
+-        }
+-        std::string model = req.get_file_value("model").content;
+-        if (!is_file_exist(model.c_str()))
+-        {
+-            fprintf(stderr, "error: 'model': %s not found!\n", model.c_str());
+-            const std::string error_resp = "{\"error\":\"model not found!\"}";
+-            res.status = 400;
+-            res.set_content(error_resp, "application/json");
+-            return;
+-        }
+-
+-        // clean up
+-        whisper_free(ctx);
+-
+-        // whisper init
+-        ctx = whisper_init_from_file_with_params(model.c_str(), cparams);
+-
+-        // TODO perhaps load prior model here instead of exit
+-        if (ctx == nullptr) {
+-            fprintf(stderr, "error: model init  failed, no model loaded must exit\n");
+-            exit(1);
+-        }
+-
+-        // initialize openvino encoder. this has no effect on whisper.cpp builds that don't have OpenVINO configured
+-        whisper_ctx_init_openvino_encoder(ctx, nullptr, params.openvino_encode_device.c_str(), nullptr);
+-
+-        state.store(SERVER_STATE_READY);
+-        const std::string success = "Load was successful!";
+-        res.set_content(success, "application/text");
+-
+-        // check if the model is in the file system
+-    });
 +    };
 +    svr->Post(sparams.request_path + sparams.inference_path, transcribe);
 +    svr->Post(openai_path, transcribe);
-     svr->Post(sparams.request_path + "/load", [&](const Request &req, Response &res){
-         std::lock_guard<std::mutex> lock(whisper_mutex);
-         state.store(SERVER_STATE_LOADING_MODEL);
-@@ -1208,6 +1228,7 @@
-         // initialize openvino encoder. this has no effect on whisper.cpp builds that don't have OpenVINO configured
-         whisper_ctx_init_openvino_encoder(ctx, nullptr, params.openvino_encode_device.c_str(), nullptr);
  
-+        default_params.model = model;
-         state.store(SERVER_STATE_READY);
-         const std::string success = "Load was successful!";
-         res.set_content(success, "application/text");
+     svr->Get(sparams.request_path + "/health", [&](const Request &, Response &res){

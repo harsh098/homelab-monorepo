@@ -4,13 +4,20 @@ services:
     build:
       context: .
       dockerfile: Containerfile
+      args:
+        MODEL_ID: ${WHISPER_MODEL_ID:?Deploy with ansible/apps.yml}
+        GGML_URL: ${WHISPER_GGML_URL:?Deploy with ansible/apps.yml}
+        GGML_SHA256: ${WHISPER_GGML_SHA256:?Deploy with ansible/apps.yml}
+        ENCODER_URL: ${WHISPER_ENCODER_URL:?Deploy with ansible/apps.yml}
+        ENCODER_XML_SHA256: ${WHISPER_ENCODER_XML_SHA256:?Deploy with ansible/apps.yml}
+        ENCODER_BIN_SHA256: ${WHISPER_ENCODER_BIN_SHA256:?Deploy with ansible/apps.yml}
     command:
       - --host
       - 0.0.0.0
       - --port
       - "8080"
       - --model
-      - /opt/whisper/models/ggml-large-v3-turbo-q5_0.bin
+      - /opt/whisper/models/${WHISPER_MODEL_ID}.bin
       - --ov-e-device
       - "${WHISPER_OPENVINO_DEVICE:-GPU}"
       - --no-gpu
@@ -30,7 +37,7 @@ services:
     tmpfs:
       - /tmp:size=512m,mode=1777
     volumes:
-      - encoder-cache:/opt/whisper/models/ggml-large-v3-turbo-q5_0-encoder-openvino-cache
+      - encoder-cache:/opt/whisper/models/${WHISPER_MODEL_ID}-encoder-openvino-cache
     cap_drop:
       - ALL
     security_opt:

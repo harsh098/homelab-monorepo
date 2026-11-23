@@ -10,22 +10,5 @@ services:
     volumes:
       - models:/root/.ollama
     restart: unless-stopped
-  model:
-    image: docker.io/ollama/ollama@sha256:5e5802d3c018ecdee7c7dff32a7e3b10ca9a2c4b3a461392cff97c313c2af0fc
-    entrypoint: ["/bin/sh", "-ec"]
-    command:
-      - |
-        for delay in $$(seq 1 30); do
-          if ollama list >/dev/null 2>&1; then
-            exec ollama pull qwen2.5:0.5b
-          fi
-          sleep 1
-        done
-        echo 'Ollama did not become ready' >&2
-        exit 1
-    environment:
-      OLLAMA_HOST: http://ollama:11434
-    depends_on:
-      - ollama
 volumes:
   models:

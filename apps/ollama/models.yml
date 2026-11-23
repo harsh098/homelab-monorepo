@@ -1,0 +1,3 @@
+---
+ollama_models:
+  - qwen2.5:0.5b

@@ -14,17 +14,20 @@ RUN git clone --depth 1 --branch v1.9.5 https://github.com/ggml-org/whisper.cpp.
 FROM docker.io/openvino/ubuntu24_dev:2026.3.0@sha256:35d8abfe06dbd84d994a7cb47860a4f09bf23c50d07da309b4554d72f944bdbe AS models
 USER root
 WORKDIR /models
+ARG MODEL_ID
+ARG GGML_URL
+ARG GGML_SHA256
+ARG ENCODER_URL
+ARG ENCODER_XML_SHA256
+ARG ENCODER_BIN_SHA256
 RUN set -eu; \
-    ggml=https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1; \
-    ir=https://huggingface.co/OpenVINO/whisper-large-v3-turbo-fp16-ov/resolve/0250c28d68c7c10d6b5cb39707e876c0c66ab6f8; \
-    curl -fsSL --retry 3 "$ggml/ggml-large-v3-turbo-q5_0.bin" -o ggml-large-v3-turbo-q5_0.bin; \
-    curl -fsSL --retry 3 "$ir/openvino_encoder_model.xml" -o ggml-large-v3-turbo-q5_0-encoder-openvino.xml; \
-    curl -fsSL --retry 3 "$ir/openvino_encoder_model.bin" -o ggml-large-v3-turbo-q5_0-encoder-openvino.bin; \
-    printf '%s\n' \
-      '394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2  ggml-large-v3-turbo-q5_0.bin' \
-      '7bd76d5bd60795243ef4aa06b111ea58936d2df59885022b72415d6038d36e28  ggml-large-v3-turbo-q5_0-encoder-openvino.xml' \
-      'd36aff56fa2215fd93ffe4e4eb17be8a97fbad16f97f6c96126d79161b5e9b83  ggml-large-v3-turbo-q5_0-encoder-openvino.bin' \
-      | sha256sum -c -
+    curl -fsSL --retry 3 "$GGML_URL" -o "$MODEL_ID.bin"; \
+    curl -fsSL --retry 3 "$ENCODER_URL/openvino_encoder_model.xml" -o "$MODEL_ID-encoder-openvino.xml"; \
+    curl -fsSL --retry 3 "$ENCODER_URL/openvino_encoder_model.bin" -o "$MODEL_ID-encoder-openvino.bin"; \
+    printf '%s  %s\n' \
+      "$GGML_SHA256" "$MODEL_ID.bin" \
+      "$ENCODER_XML_SHA256" "$MODEL_ID-encoder-openvino.xml" \
+      "$ENCODER_BIN_SHA256" "$MODEL_ID-encoder-openvino.bin" | sha256sum -c -
 
 FROM docker.io/openvino/ubuntu24_runtime:2026.3.0@sha256:11a050c003ca77e87d3f5c7665cc34a49e0373414d866f9a60e646f35cc9dd8d
 USER root
@@ -32,7 +35,8 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends ffmpeg \
     && rm -rf /var/lib/apt/lists/*
 COPY --chmod=0755 ffmpeg-local /usr/local/bin/ffmpeg
-RUN install -d -o openvino -g openvino /opt/whisper/models/ggml-large-v3-turbo-q5_0-encoder-openvino-cache
+ARG MODEL_ID
+RUN install -d -o openvino -g openvino "/opt/whisper/models/$MODEL_ID-encoder-openvino-cache"
 USER openvino
 COPY --from=build /build/out/bin/whisper-server /usr/local/bin/whisper-server
 COPY --from=build /usr/lib/x86_64-linux-gnu/libgomp.so.1.0.0 /usr/lib/x86_64-linux-gnu/libgomp.so.1

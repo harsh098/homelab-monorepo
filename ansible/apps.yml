@@ -32,11 +32,50 @@
           - helmrelease/openbao
       changed_when: false
 
+- name: Deploy the local Ollama assistant
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tags: [ollama, ollama_models]
+  vars_files:
+    - ../apps/ollama/models.yml
+  tasks:
+    - name: Start Ollama
+      ansible.builtin.command:
+        argv: [podman, compose, up, -d]
+        chdir: "{{ playbook_dir }}/../apps/assistant"
+
+    - name: Wait for Ollama and list installed models
+      ansible.builtin.uri:
+        url: http://127.0.0.1:11434/api/tags
+        timeout: 5
+        use_proxy: false
+      register: ollama_inventory
+      until: ollama_inventory.status == 200
+      retries: 15
+      delay: 2
+
+    - name: Pull declared models that are missing
+      ansible.builtin.command:
+        argv: [podman, compose, exec, -T, ollama, ollama, pull, "{{ item }}"]
+        chdir: "{{ playbook_dir }}/../apps/assistant"
+      loop: "{{ ollama_models | unique }}"
+      when: item not in (ollama_inventory.json.models | map(attribute='name') | list)
+
 - name: Deploy OpenVINO Whisper on Bluefin
   hosts: localhost
   connection: local
   gather_facts: false
   tags: whisper
+  vars_files:
+    - ../apps/whisper/models.yml
+  environment:
+    WHISPER_MODEL_ID: "{{ whisper_model.id }}"
+    WHISPER_GGML_URL: "{{ whisper_model.ggml_url }}"
+    WHISPER_GGML_SHA256: "{{ whisper_model.ggml_sha256 }}"
+    WHISPER_ENCODER_URL: "{{ whisper_model.encoder_url }}"
+    WHISPER_ENCODER_XML_SHA256: "{{ whisper_model.encoder_xml_sha256 }}"
+    WHISPER_ENCODER_BIN_SHA256: "{{ whisper_model.encoder_bin_sha256 }}"
   tasks:
     - name: Build and start the rootless Whisper service
       ansible.builtin.command:

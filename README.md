@@ -836,12 +836,22 @@ or prevent another controller from deleting the database. Database durability
 belongs to CNPG, storage reclaim policy, backup/restore, and admission
 controls.
 
+## Run the local Ollama assistant
+
+`ansible/apps.yml` starts Ollama on `127.0.0.1:11434` and pulls missing
+tags from `apps/ollama/models.yml`. Removing a tag from the catalog does
+not delete installed models. OpenWhispr's Assistant can use
+`http://127.0.0.1:11434/v1` and the declared `qwen2.5:0.5b` model ID.
+
 ## Run Whisper with OpenVINO
 
 Whisper runs on Bluefin in rootless Podman. OpenVINO runs the multilingual
 `large-v3-turbo` FP16 encoder on the Intel iGPU; whisper.cpp runs the
 `q5_0` decoder on CPU.
-The Containerfile pins whisper.cpp, OpenVINO, and both model artifacts.
+The Containerfile pins whisper.cpp and OpenVINO. To change the active model,
+edit `apps/whisper/models.yml` with the GGML file and matching OpenVINO
+encoder artifacts and SHA-256 checksums, then redeploy. HTTP clients
+cannot load models or supply a model filesystem path.
 
 The upload page is at `http://127.0.0.1:8178/`. The service has no
 authentication and stays on loopback; for another machine, use SSH port

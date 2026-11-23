@@ -1,0 +1,8 @@
+---
+whisper_model:
+  id: ggml-large-v3-turbo-q5_0
+  ggml_url: https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-large-v3-turbo-q5_0.bin
+  ggml_sha256: 394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2
+  encoder_url: https://huggingface.co/OpenVINO/whisper-large-v3-turbo-fp16-ov/resolve/0250c28d68c7c10d6b5cb39707e876c0c66ab6f8
+  encoder_xml_sha256: 7bd76d5bd60795243ef4aa06b111ea58936d2df59885022b72415d6038d36e28
+  encoder_bin_sha256: d36aff56fa2215fd93ffe4e4eb17be8a97fbad16f97f6c96126d79161b5e9b83

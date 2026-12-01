@@ -92,6 +92,37 @@
       retries: 30
       delay: 2
 
+- name: Persist model containers across host restarts
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tags: model_boot
+  tasks:
+    - name: Enable the rootless service manager at boot
+      ansible.builtin.command:
+        argv: [loginctl, enable-linger, "{{ lookup('env', 'USER') }}"]
+        creates: "/var/lib/systemd/linger/{{ lookup('env', 'USER') }}"
+
+    - name: Ensure the user service directory exists
+      ansible.builtin.file:
+        path: "{{ lookup('env', 'HOME') }}/.config/systemd/user"
+        state: directory
+        mode: "0755"
+
+    - name: Install the model boot unit
+      ansible.builtin.copy:
+        src: systemd/homelab-models.service
+        dest: "{{ lookup('env', 'HOME') }}/.config/systemd/user/homelab-models.service"
+        mode: "0644"
+
+    - name: Enable the model boot unit
+      ansible.builtin.systemd_service:
+        scope: user
+        name: homelab-models.service
+        daemon_reload: true
+        enabled: true
+        state: started
+
 - name: Publish private TLS endpoints for the local model APIs
   hosts: localhost
   connection: local

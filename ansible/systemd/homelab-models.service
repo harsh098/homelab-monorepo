@@ -1,0 +1,11 @@
+[Unit]
+Description=Homelab Ollama and Whisper containers
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/podman start assistant-ollama-1 whisper-whisper-1
+ExecStop=/usr/bin/podman stop assistant-ollama-1 whisper-whisper-1
+
+[Install]
+WantedBy=default.target

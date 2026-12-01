@@ -1,0 +1,11 @@
+{
+  "27": "apps.yml",
+  "28": "tasks",
+  "30": "ansible.builtin.file",
+  "32": "block",
+  "33": "ansible.builtin.copy",
+  "34": "ansible.builtin.uri",
+  "36": "ansible.builtin.systemd_service",
+  "37": "ansible.builtin.template",
+  "38": "google_secret_manager_secret.keycloak_db_credentials"
+}

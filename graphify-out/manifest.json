@@ -72,9 +72,9 @@
     "semantic_hash": "e6b02ca53f9ae81c708b33cef0ba723d"
   },
   "terraform/layers/02-dns/main.tf": {
-    "mtime": 1792689470.3956287,
-    "seen": 1792689670.857188,
-    "ast_hash": "c979ada487f270d052801d1039eb25e6",
+    "mtime": 1795455453.357962,
+    "seen": 1795455685.8102415,
+    "ast_hash": "9a9b4400c3ddbf4e3ef21e413948a080",
     "semantic_hash": ""
   },
   "terraform/layers/02-dns/providers.tf": {
@@ -144,9 +144,9 @@
     "semantic_hash": ""
   },
   "terraform/layers/04-platform/ingress.tf": {
-    "mtime": 1789499867.3683038,
-    "seen": 1789500162.2008681,
-    "ast_hash": "4a0b2a28501c20d610b91c65ce311ff1",
+    "mtime": 1795455632.015825,
+    "seen": 1795455685.8102582,
+    "ast_hash": "d522b090bfa93a521eda9780330aa0b7",
     "semantic_hash": ""
   },
   "terraform/layers/04-platform/keycloak.tf": {
@@ -221,60 +221,6 @@
     "ast_hash": "b2c03fabb1124473ca5a402c9f9bbb09",
     "semantic_hash": ""
   },
-  ".codex/skills/graphify/SKILL.md": {
-    "mtime": 1789367202.4862132,
-    "seen": 1789367842.6586103,
-    "ast_hash": "212b55d95333d84e14262f8ec83faa2b",
-    "semantic_hash": ""
-  },
-  ".codex/skills/graphify/references/add-watch.md": {
-    "mtime": 1789367202.0484538,
-    "seen": 1789367842.6586118,
-    "ast_hash": "d59d027fe449f06aa03905a01184e779",
-    "semantic_hash": ""
-  },
-  ".codex/skills/graphify/references/exports.md": {
-    "mtime": 1789367202.0484931,
-    "seen": 1789367842.6586125,
-    "ast_hash": "9da2a2152e60a22f07f05fed5158f287",
-    "semantic_hash": ""
-  },
-  ".codex/skills/graphify/references/extraction-spec.md": {
-    "mtime": 1789367202.048537,
-    "seen": 1789367842.658613,
-    "ast_hash": "bf895ec4d4e40f5f66f7d31c2a9bd4a7",
-    "semantic_hash": ""
-  },
-  ".codex/skills/graphify/references/github-and-merge.md": {
-    "mtime": 1789367202.048575,
-    "seen": 1789367842.6586137,
-    "ast_hash": "cde13df085e4c492aeb7ba298a996d0d",
-    "semantic_hash": ""
-  },
-  ".codex/skills/graphify/references/hooks.md": {
-    "mtime": 1789367202.0486095,
-    "seen": 1789367842.6586149,
-    "ast_hash": "3f545db6ce646650bb9de588f5512a27",
-    "semantic_hash": ""
-  },
-  ".codex/skills/graphify/references/query.md": {
-    "mtime": 1789367202.0486631,
-    "seen": 1789367842.6586154,
-    "ast_hash": "3c46f8ad006874260614ed8657d02307",
-    "semantic_hash": ""
-  },
-  ".codex/skills/graphify/references/transcribe.md": {
-    "mtime": 1789367202.0487041,
-    "seen": 1789367842.6586158,
-    "ast_hash": "67b6a5fa6c0974e18f60db9f8932fbd8",
-    "semantic_hash": ""
-  },
-  ".codex/skills/graphify/references/update.md": {
-    "mtime": 1789367202.0487537,
-    "seen": 1789367842.6586165,
-    "ast_hash": "9378bd03d56baaf78bd738ab3848f142",
-    "semantic_hash": ""
-  },
   "AGENTS.md": {
     "mtime": 1789367830.7982874,
     "seen": 1789367842.658617,
@@ -282,14 +228,14 @@
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1792690680.9698472,
-    "seen": 1792690989.395138,
-    "ast_hash": "e91503711735bd3cc77cee02c4003a0c",
+    "mtime": 1796151186.855819,
+    "seen": 1796151195.067202,
+    "ast_hash": "a7fc4df96d097f8459ab4ab86dae9f89",
     "semantic_hash": ""
   },
   "ansible/infra.yml": {
-    "mtime": 1791407338.0416188,
-    "seen": 1791408623.6735985,
+    "mtime": 1795443770.4266567,
+    "seen": 1795443889.3871565,
     "ast_hash": "4bf5e190768841fdb63ffbb1758a418d",
     "semantic_hash": ""
   },
@@ -312,9 +258,9 @@
     "semantic_hash": ""
   },
   "clusters/platform/kustomization.yaml": {
-    "mtime": 1791728673.5637076,
-    "seen": 1791729215.0093799,
-    "ast_hash": "384b94ff5a631bf3e29a63f7ac2030d8",
+    "mtime": 1795443740.5491786,
+    "seen": 1795443889.387188,
+    "ast_hash": "018cfe01f2074f0aa987ed78c7f3b609",
     "semantic_hash": ""
   },
   "platform-os/README.md": {
@@ -324,9 +270,9 @@
     "semantic_hash": ""
   },
   "terraform/layers/02-dns/adguard-managed/AdGuardHome.yaml": {
-    "mtime": 1792689663.6376987,
-    "seen": 1792689670.8573196,
-    "ast_hash": "e4c4c8913b9c52d813601470a7c8664a",
+    "mtime": 1795455453.358962,
+    "seen": 1795455685.810405,
+    "ast_hash": "15af9a208e46c6ebfb3238de466850ea",
     "semantic_hash": ""
   },
   "tools/kubectl-keycloak-login.py": {
@@ -342,9 +288,9 @@
     "semantic_hash": ""
   },
   "clusters/platform/apps/kustomization.yaml": {
-    "mtime": 1792688790.054798,
-    "seen": 1792688842.9311728,
-    "ast_hash": "60b0064907b1337ab3b7b0ccf18f913e",
+    "mtime": 1795447432.782183,
+    "seen": 1795447654.5719082,
+    "ast_hash": "488954f30c25caed31a5d8bbe34b6128",
     "semantic_hash": ""
   },
   "tools/configure-keycloak-google-idp.py": {
@@ -444,9 +390,9 @@
     "semantic_hash": ""
   },
   "clusters/platform/controllers/kustomization.yaml": {
-    "mtime": 1791404942.5512927,
-    "seen": 1791405084.4243937,
-    "ast_hash": "f3a7f6b315bb3e12b754382fc2225d01",
+    "mtime": 1794939026.3992057,
+    "seen": 1794939037.5641873,
+    "ast_hash": "720a21f3181fc0d702638a3716ebb389",
     "semantic_hash": ""
   },
   "clusters/platform/controllers/tekton/kustomization.yaml": {
@@ -498,8 +444,8 @@
     "semantic_hash": ""
   },
   "clusters/platform/identity/keycloak-gitops/kustomization.yaml": {
-    "mtime": 1792690679.376822,
-    "seen": 1792690989.395162,
+    "mtime": 1795447432.7841828,
+    "seen": 1795447654.571929,
     "ast_hash": "fc27ceb700d3097fb5a2d0f9153b9f89",
     "semantic_hash": ""
   },
@@ -545,12 +491,6 @@
     "ast_hash": "1ec37345a32aa56d6f6725e7265accdd",
     "semantic_hash": ""
   },
-  "clusters/platform/secrets-management/kustomization.yaml": {
-    "mtime": 1791728631.8010294,
-    "seen": 1791729215.0093815,
-    "ast_hash": "515b38ed61ff9b2c71a9d27df1fd53c8",
-    "semantic_hash": ""
-  },
   "clusters/platform/secrets-management/openbao/ingress.yaml": {
     "mtime": 1791728669.9466488,
     "seen": 1791729215.0093825,
@@ -558,9 +498,9 @@
     "semantic_hash": ""
   },
   "clusters/platform/secrets-management/openbao/kustomization.yaml": {
-    "mtime": 1791736523.915153,
-    "seen": 1791737895.4308157,
-    "ast_hash": "cf8bb170e05430bdd3ee8139c67f7711",
+    "mtime": 1795447432.7841828,
+    "seen": 1795447654.5719366,
+    "ast_hash": "da6e2b1469574e1838e6bb4881c2e0de",
     "semantic_hash": ""
   },
   "clusters/platform/secrets-management/openbao/release.yaml": {
@@ -570,9 +510,9 @@
     "semantic_hash": ""
   },
   "tools/configure-openbao-access.py": {
-    "mtime": 1792690692.365028,
-    "seen": 1792690989.3951275,
-    "ast_hash": "7245272db5cefb75a7725a1a213e2013",
+    "mtime": 1795447432.785183,
+    "seen": 1795447654.571889,
+    "ast_hash": "04fccff8c5be81f582ac9cf3fa960c01",
     "semantic_hash": ""
   },
   "clusters/platform/identity/keycloak-gitops/openbao-oidc.yaml": {
@@ -702,9 +642,9 @@
     "semantic_hash": ""
   },
   "ansible/apps.yml": {
-    "mtime": 1792687108.745196,
-    "seen": 1792687195.409075,
-    "ast_hash": "ae99d7a924b21a0a614840f866f988d5",
+    "mtime": 1796151186.853819,
+    "seen": 1796151195.0670145,
+    "ast_hash": "32ce66becff79b2e51ed5f9e92dd9b33",
     "semantic_hash": ""
   },
   "apps/trilium/compose.yaml": {
@@ -801,6 +741,108 @@
     "mtime": 1792690719.354456,
     "seen": 1792690989.3951643,
     "ast_hash": "64b807652193c79c1e88a941ef30fea8",
+    "semantic_hash": ""
+  },
+  "terraform/layers/09-agent-identity/backend.tf": {
+    "mtime": 1794939026.398982,
+    "seen": 1794939037.564129,
+    "ast_hash": "e432e86657708efce9fc295cc0215534",
+    "semantic_hash": ""
+  },
+  "terraform/layers/09-agent-identity/main.tf": {
+    "mtime": 1794939026.3990688,
+    "seen": 1794939037.564131,
+    "ast_hash": "e51acc796d8fabaa59a8978728424a24",
+    "semantic_hash": ""
+  },
+  "terraform/layers/09-agent-identity/outputs.tf": {
+    "mtime": 1794939026.399093,
+    "seen": 1794939037.5641327,
+    "ast_hash": "cdd86e9eadc86fa274e7271e59cf3761",
+    "semantic_hash": ""
+  },
+  "terraform/layers/09-agent-identity/providers.tf": {
+    "mtime": 1794939026.399015,
+    "seen": 1794939037.5641336,
+    "ast_hash": "3b8034619b05957eefc4e07c0d7ad1a2",
+    "semantic_hash": ""
+  },
+  "terraform/layers/09-agent-identity/variables.tf": {
+    "mtime": 1794940916.6286469,
+    "seen": 1794940917.0082135,
+    "ast_hash": "5d691f9ac1019a38805acc725aea0c84",
+    "semantic_hash": ""
+  },
+  "clusters/platform/controllers/spire/kustomization.yaml": {
+    "mtime": 1794939026.3988664,
+    "seen": 1794939037.5641887,
+    "ast_hash": "ee4df66446d2fd35178fc60b2ab99d67",
+    "semantic_hash": ""
+  },
+  "clusters/platform/controllers/spire/releases.yaml": {
+    "mtime": 1794940886.8748143,
+    "seen": 1794940917.0082693,
+    "ast_hash": "8c71bcff2ef5388cf18cf77c38f40e39",
+    "semantic_hash": ""
+  },
+  "docs/agent-spiffe-gcp.md": {
+    "mtime": 1794940916.6287234,
+    "seen": 1794940917.0082972,
+    "ast_hash": "6bcd46a5f5eafe7b5294dde6098607aa",
+    "semantic_hash": ""
+  },
+  "clusters/platform/apps/agent-workloads/identity.yaml": {
+    "mtime": 1794939083.9678304,
+    "seen": 1794939092.6656015,
+    "ast_hash": "bbfb1d543308be12bfbca00aec2bc74d",
+    "semantic_hash": ""
+  },
+  "clusters/platform/apps/agent-workloads/kustomization.yaml": {
+    "mtime": 1794939083.9677932,
+    "seen": 1794939092.6656039,
+    "ast_hash": "36f1bdb8df73003b34ab6d7a80ec8f92",
+    "semantic_hash": ""
+  },
+  "apps/whisper/compose.yaml": {
+    "mtime": 1795453964.9251096,
+    "seen": 1795454010.873135,
+    "ast_hash": "c0b530b883cfc3caeede9fd4cf1106a1",
+    "semantic_hash": ""
+  },
+  "apps/whisper/ffmpeg-local": {
+    "mtime": 1795448241.481295,
+    "seen": 1795448309.7755756,
+    "ast_hash": "4b0934d5a672865b0f1fe19ccf28330b",
+    "semantic_hash": ""
+  },
+  "apps/assistant/compose.yaml": {
+    "mtime": 1795453950.527879,
+    "seen": 1795454010.8731322,
+    "ast_hash": "476168a16c1d28df94dbfcd14259d2de",
+    "semantic_hash": ""
+  },
+  "apps/ollama/models.yml": {
+    "mtime": 1795453929.1205359,
+    "seen": 1795454010.8731334,
+    "ast_hash": "7ebf1501d7f4234e01b2b7f788c1f7b7",
+    "semantic_hash": ""
+  },
+  "apps/whisper/models.yml": {
+    "mtime": 1795453938.5266867,
+    "seen": 1795454010.8731358,
+    "ast_hash": "308a051ff37aa2c26b5bb5ae931175f3",
+    "semantic_hash": ""
+  },
+  "clusters/platform/apps/model-apis/ingress.yaml": {
+    "mtime": 1795455435.0506687,
+    "seen": 1795455685.810356,
+    "ast_hash": "916b81d748538e87641553841fdff5e2",
+    "semantic_hash": ""
+  },
+  "ansible/systemd/trilium-backup.service.j2": {
+    "mtime": 1792675669.181986,
+    "seen": 1796145016.4182086,
+    "ast_hash": "8b00c9602ded2f01327a65d65b075115",
     "semantic_hash": ""
   }
 }

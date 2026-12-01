@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: agent-workloads
+  labels:
+    agents.home.arpa/identity: enabled
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: vertex-agent
+  namespace: agent-workloads

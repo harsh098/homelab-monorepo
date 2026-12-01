@@ -5,4 +5,5 @@ resources:
   - crossplane
   - dns
   - keycloak
+  - spire
   - tekton

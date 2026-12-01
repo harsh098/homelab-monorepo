@@ -854,9 +854,9 @@ to refresh just the routes, host bridges, and DNS rewrites. The Traefik
 LoadBalancer must preserve client IPs (`externalTrafficPolicy: Local`),
 configured in Terraform's `04-platform` layer.
 
-The default app deployment enables `homelab-models.service` in the rootless
-user service manager and enables lingering so Ollama and Whisper start
-without a desktop login. For existing containers, apply just this setup with
+Ollama and Whisper boot startup is opt-in. The default app deployment does
+not enable `homelab-models.service`. To enable it explicitly for existing
+containers, run
 `ansible-playbook -i ansible/inventory.ini ansible/apps.yml --tags model_boot`.
 Inspect it with `systemctl --user status homelab-models.service`.
 

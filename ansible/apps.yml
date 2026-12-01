@@ -96,7 +96,7 @@
   hosts: localhost
   connection: local
   gather_facts: false
-  tags: model_boot
+  tags: [never, model_boot]
   tasks:
     - name: Enable the rootless service manager at boot
       ansible.builtin.command:

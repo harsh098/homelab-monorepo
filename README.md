@@ -472,20 +472,19 @@ Headlamp mounts only the public `ca.crt` item from its cert-manager-issued
 `kube-system/headlamp.platform.home.arpa-tls` Secret and sets `SSL_CERT_FILE`
 so the backend trusts Keycloak's private-CA-signed OIDC discovery endpoint.
 
-Headlamp v0.45.0 has an
-[upstream popup completion bug](https://github.com/kubernetes-sigs/headlamp/issues/7789):
-OIDC succeeds, but the popup can remain on “Redirecting to main page…” while
-the original tab stays on the login screen. The pending
-[upstream fix](https://github.com/kubernetes-sigs/headlamp/pull/7842) is
-vendored in `tools/headlamp-oidc-popup.patch` until released. The pinned
-`tools/build-headlamp-oidc-image.sh` rebuilds only the frontend from the
-v0.45.0 source, runs the upstream popup regression tests, and overlays it on
-the pinned official backend image. It publishes an immutable tag derived from
-the patch checksum to the **public-read, isolated** `homelab-headlamp`
-Artifact Registry repository managed in `05-gcp`. Run the script with
-authenticated `gcloud` and Podman before referencing a new patch checksum in
-`clusters/platform/apps/headlamp/helmrelease.yaml`. Never place private images
-or credentials in this public-read repository.
+Flux pins the official Headlamp chart and image at `0.47.0`.
+`config.oidc.autoLogin: true` starts Keycloak sign-in in the current tab.
+The [upstream callback](https://github.com/kubernetes-sigs/headlamp/blob/v0.47.0/frontend/src/components/oidcauth/index.tsx)
+distinguishes full-page logins from popups. The old custom frontend treated
+every callback as a popup and could leave a successful login stuck at `/auth`.
+Recovery no longer requires building or publishing a patched image.
+
+After recovery, open `https://headlamp.platform.home.arpa/` in a private
+window. Sign in to Keycloak and verify that the same tab reaches `/c/main/`
+without a refresh. Open **Workloads → Pods** and confirm the list loads.
+Repeat from `https://headlamp.platform.home.arpa/oidc?cluster=main` with
+the Keycloak session still active. Both flows must leave `/auth` automatically.
+An HTTP 200 at the ingress alone does not test the callback or Kubernetes RBAC.
 
 The OIDC callback is:
 

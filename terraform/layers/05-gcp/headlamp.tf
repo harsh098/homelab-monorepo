@@ -1,5 +1,5 @@
-# The current upstream release has a popup completion bug; keep the patched
-# frontend image pullable when the single-node cluster is rebuilt.
+# Retain the immutable 0.45.0 image and pull access for Helm rollback only.
+# Current deployments pull the official Headlamp image directly from GHCR.
 resource "google_artifact_registry_repository" "headlamp" {
   project       = var.project_id
   location      = var.region

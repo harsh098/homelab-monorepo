@@ -478,6 +478,8 @@ The [upstream callback](https://github.com/kubernetes-sigs/headlamp/blob/v0.47.0
 distinguishes full-page logins from popups. The old custom frontend treated
 every callback as a popup and could leave a successful login stuck at `/auth`.
 Recovery no longer requires building or publishing a patched image.
+The old GCP repository was retired. For rollback, use an official image,
+not a Helm revision that references the removed custom build.
 
 After recovery, open `https://headlamp.platform.home.arpa/` in a private
 window. Sign in to Keycloak and verify that the same tab reaches `/c/main/`

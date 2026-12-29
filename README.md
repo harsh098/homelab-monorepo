@@ -23,8 +23,8 @@ This repository provisions a small, single-node Ubuntu K3s homelab. Ansible owns
 sparse disk for local-path PVCs at `/var/lib/rancher/k3s/storage` in the
 guest. Keycloak's PostgreSQL is a platform workload and doesn't use
 `vg_db`. System Podman (`/var/lib/containers/storage` bound from
-`/var/lib/homelab-mgmt/podman`), AdGuard, the router images, and the stopped
-model store live on management storage. The VM image library stays on
+`/var/lib/homelab-mgmt/podman`), AdGuard, and the router images live on
+management storage. The VM image library stays on
 `vg_mgmt` as a platform asset. If Harbor is deployed later, give its registry
 data dedicated storage under `vg_mgmt`; Harbor isn't installed by this setup.
 
@@ -100,8 +100,7 @@ individually from their directories:
   Default rewrites include `adguard.platform.home.arpa` -> `127.0.0.1`; and
   `headlamp.platform.home.arpa`, `keycloak.platform.home.arpa`,
   `openbao.platform.home.arpa`, `capacitor.platform.home.arpa`,
-  `traefik.platform.home.arpa`, `kube-api.platform.home.arpa`,
-  `ollama.platform.home.arpa`, and `whisper.platform.home.arpa` ->
+  `traefik.platform.home.arpa`, and `kube-api.platform.home.arpa` ->
   `192.168.10.220`. The `dns_records` variable maps hostnames to IPs,
   merged over these defaults so caller-supplied entries override them.
   For example, add Grafana with:
@@ -126,8 +125,8 @@ individually from their directories:
 - The platform Flux Kustomization reconciles controllers, identity, platform
   tooling, ingress, and safeguards. `ansible/infra.yml` only provisions host
   infrastructure. Run `ansible-playbook -i ansible/inventory.ini ansible/apps.yml
-  --ask-become-pass` to deploy OpenBao, Whisper, and Trilium in that
-  order. Tags are optional and only narrow the deployment to selected apps.
+  --ask-become-pass` to deploy OpenBao and Trilium in that order. Tags are
+  optional and only narrow the deployment to selected apps.
   Traefik is exposed through the K3s `LoadBalancer` service at
   `192.168.10.220`. Keycloak 26.7.3 uses a CloudNativePG-managed PostgreSQL
   cluster and receives its TLS certificate from the retained private CA.
@@ -890,103 +889,6 @@ Crossplane cannot restore a deleted CNPG PVC, reconstruct Keycloak realm data,
 or prevent another controller from deleting the database. Database durability
 belongs to CNPG, storage reclaim policy, backup/restore, and admission
 controls.
-
-## Run the local Ollama assistant
-
-Ollama and Whisper use `podman-compose` in standard system (rootful) Podman
-backed by `/var/lib/containers/storage` (`/dev/mapper/homelab_mgmt[/podman]`),
-so they appear in Cockpit's **Podman containers** System view while desktop
-containers such as `codex-desktop` remain in the User view. Inspect the system
-store with:
-
-```bash
-sudo podman ps -a
-```
-
-For an existing host migrating from the older isolated rootless store, run
-`ansible-playbook -i ansible/inventory.ini ansible/model-storage.yml --ask-become-pass`
-after binding `/var/lib/containers/storage`.
-`ansible/apps.yml` starts Ollama on `127.0.0.1:11434` and pulls missing
-tags from `apps/ollama/models.yml`. Removing a tag from the catalog does
-not delete installed models. In OpenWhispr's Assistant on Bluefin, use
-`https://ollama.platform.home.arpa/v1` with model ID `qwen2.5:0.5b`.
-
-Both HTTPS model endpoints use Traefik and `homelab-private-ca` on standard
-port 443. Trust the homelab CA in the client and leave the API key blank.
-Traefik only accepts model API requests from Bluefin and does not publish
-Ollama's model-management API. The local loopback endpoints still work
-without the cluster.
-
-`ansible/apps.yml` deploys the routes by default; use `--tags model_ingress`
-to refresh just the routes, host bridges, and DNS rewrites. The Traefik
-LoadBalancer must preserve client IPs (`externalTrafficPolicy: Local`),
-configured in Terraform's `04-platform` layer.
-
-Ollama and Whisper boot startup is opt-in. The default app deployment does
-not enable `homelab-models.service`. To enable it explicitly for existing
-containers, run
-`ansible-playbook -i ansible/inventory.ini ansible/apps.yml --tags model_boot`.
-Inspect it with `systemctl status homelab-models.service`.
-
-## Run Whisper with OpenVINO
-
-Whisper runs on Bluefin in system Podman. OpenVINO runs the multilingual
-`large-v3-turbo` FP16 encoder on the Intel iGPU; whisper.cpp runs the
-`q5_0` decoder on CPU.
-The Containerfile pins whisper.cpp and OpenVINO. To change the active model,
-edit `apps/whisper/models.yml` with the GGML file and matching OpenVINO
-encoder artifacts and SHA-256 checksums, then redeploy. HTTP clients
-cannot load models or supply a model filesystem path.
-
-On Bluefin, the upload page is at `https://whisper.platform.home.arpa/`.
-It is also available on loopback at `http://127.0.0.1:8178/`. For another
-machine, forward the loopback port over SSH rather than publishing it on
-the LAN.
-
-`ansible/apps.yml` deploys Whisper by default. To redeploy only Whisper:
-
-```bash
-ansible-playbook -i ansible/inventory.ini ansible/apps.yml --tags whisper
-```
-
-Upload WAV, FLAC, MP3, M4A, or other supported audio through the browser or
-the `/inference` endpoint. WAV is decoded in memory when supported; FFmpeg
-converts other uploads to 16 kHz PCM. No local conversion is needed.
-
-```bash
-curl -fsS -F file=@recording.flac -F response_format=json \
-  http://127.0.0.1:8178/inference
-```
-
-Whisper's automatic language detection picks one language for the request.
-For Hindi-heavy Hindi/English recordings, try a Hindi hint and a bilingual
-prompt. This can preserve English words alongside Hindi in Devanagari, but
-does not guarantee accurate transcription at language switches:
-
-```bash
-curl -fsS -F file=@recording.flac -F language=hi -F response_format=vtt \
-  -F 'prompt=नमस्ते, आप कैसे हैं? This conversation switches between Hindi and English. हिंदी देवनागरी में लिखें, and keep English words in English.' \
-  http://127.0.0.1:8178/inference > recording.vtt
-```
-
-In [Vocalinux Remote API](https://vocalinux.com/remote-api/), set the base URL
-to `http://127.0.0.1:8178` and select **Whisper.cpp (`/inference`)**. Vocalinux
-sends 16 kHz mono WAV, so these requests skip FFmpeg. If you know the spoken
-language, set it in Vocalinux to skip Whisper's separate language-detection
-pass. On a different machine, first forward the port with
-`ssh -N -L 8178:127.0.0.1:8178 user@bluefin`.
-
-For OpenWhispr self-hosted dictation on Bluefin, enter
-`https://whisper.platform.home.arpa/v1` as the endpoint URL and
-`ggml-large-v3-turbo-q5_0` as the model ID. Leave the API key blank. The
-service supports `/v1/models` and `/v1/audio/transcriptions`; it does not
-serve assistant chat.
-
-The `encoder-cache` Podman volume retains OpenVINO's compiled model across
-restarts. Keep it between deploys to avoid recompiling on a cold start.
-
-For OpenVINO CPU encoding on Bluefin, set `WHISPER_OPENVINO_DEVICE=CPU` when
-deploying. The default is `GPU` using `/dev/dri/renderD128`.
 
 ## Deploy host applications: Trilium
 

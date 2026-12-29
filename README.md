@@ -33,13 +33,32 @@ unlock keys. Do not put them in Git or OpenTofu state. `crypttab` and `fstab`
 unlock and mount the volumes; service dependencies prevent fallback to the
 system disk. Verify the mounts with `findmnt` after a host restart.
 
-| Group | LV size | Mount and contents |
+| Group | VG / LV (GiB) | Mount and contents |
 | --- | ---: | --- |
-| `vg_vm` | 480 GiB | `/var/lib/homelab-vm`: libvirt pools, image downloads, isolated rootless model store |
-| `vg_db` | 240 GiB | `/var/lib/homelab-db`: `homelab-db` pool with the 128 GiB PVC disk |
-| `vg_mgmt` | 80 GiB | `/var/lib/homelab-mgmt`: Docker, containerd, Trilium and AdGuard data |
+| `vg_k3s` | 100 / 99 | `/var/lib/homelab-db`: `node` → `homelab-dir` (40 GiB root, seed, base and detached mail archive); `pool` → `homelab-db` (32 GiB PVC disk) |
+| `vg_mgmt` | 16 / 15 | `/var/lib/homelab-mgmt`: Docker, containerd, Trilium and AdGuard data |
+| `vg_vm` | 40 / 39 | `/var/lib/homelab-vm`: router images, image downloads and isolated rootless model store |
 
-The VM stays running. Two full QEMU mirror/pivot operations move `vda` via
+Keep the rest of the Corsair **unpartitioned**. Check `sudo sfdisk --list-free
+/dev/disk/by-id/nvme-eui.6479a7abdac0063f` before provisioning. There are
+three gaps, not a single contiguous extent. For a new VM, allocate a new
+partition and VG in a gap, or grow an existing partition into its adjacent
+gap before growing its PV. Create a separate encrypted LV and libvirt pool
+and a **new** guest disk. Never attach either K3s volume to another VM.
+The `homelab_db` mapper name is retained to preserve the existing paths.
+
+`ansible/compact.yml` is a one-time **offline** transition from the original
+80/240/480 GiB LVs on this specific Corsair. It is not a general resize tool.
+It needs the original GPT identifiers, stopped model services, at least 80 GB
+free under `/var/lib`, and an approved maintenance window. It saves GPT, VG,
+LUKS headers, and verified filesystem copies in `/var/lib/homelab-compact-backup`.
+Inspect `journalctl -t homelab-compact` and the checkpoint files
+before recovery. Do not restore old partition/LV sizes in isolation or start
+services against partially migrated trees. After cutover, run the `reconcile`
+tag of `storage.yml` to refresh the PVC disk size without recreating it.
+
+During the `vm` phase of `storage.yml`, the VM stays running. Two full
+QEMU mirror/pivot operations move `vda` via
 `bridge.qcow2` so the final bind mount preserves OpenTofu volume IDs. During a
 transfer, monitor `virsh -c qemu:///system blockjob k3s-node vda --info`.
 If interrupted, check `domblklist` and the active job before doing anything:

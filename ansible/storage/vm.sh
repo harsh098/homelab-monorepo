@@ -8,8 +8,8 @@ exec 9>/run/homelab-storage.lock
 flock -n 9
 vm=k3s-node
 src=/var/tmp/homelab-libvirt
-root=/var/lib/homelab-vm
-dst=$root/pool
+root=/var/lib/homelab-db
+dst=$root/node
 bridge=$root/bridge.qcow2
 old=/var/lib/homelab-vm-rollback
 image=k3s-node.qcow2
@@ -25,7 +25,7 @@ mirror() {
     [[ $(disk) == "$target" ]]
     echo "$(date -Is) pivoted; domain ID $(v domid "$vm")"
 }
-[[ $(findmnt -nro SOURCE -M "$root") -ef /dev/mapper/homelab_vm ]]
+[[ $(findmnt -nro SOURCE -M "$root") -ef /dev/mapper/homelab_db ]]
 [[ $(v domstate "$vm") == running ]]
 id=$(v domid "$vm")
 if mountpoint -q "$src" && [[ $dst -ef $src && $(disk) != "$bridge" ]]; then

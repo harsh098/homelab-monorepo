@@ -3,7 +3,7 @@ set -euo pipefail
 
 # Run as root via bash -s. The original tree stays on the guest's root disk.
 disk=/dev/vdb
-bytes=$((128 * 1024 * 1024 * 1024))
+bytes=$((32 * 1024 * 1024 * 1024))
 parent=/var/lib/rancher/k3s
 storage=$parent/storage
 backup=$storage.pre-homelab-pvc
@@ -62,7 +62,7 @@ migrate() {
     exec 9>/run/lock/homelab-pvc.lock
     flock -n 9 || fail 'Another guest migration is running'
     [[ -b $disk && $(< /sys/class/block/vdb/serial) == homelab-pvc ]] || fail 'Wrong virtio disk serial'
-    [[ $(blockdev --getsize64 "$disk") == "$bytes" ]] || fail 'Expected a 128 GiB disk'
+    [[ $(blockdev --getsize64 "$disk") == "$bytes" ]] || fail 'Expected a 32 GiB disk'
     [[ $(lsblk -nrpo NAME "$disk") == "$disk" ]] || fail 'Disk has partitions or holders'
     device=$(< /sys/class/block/vdb/dev)
     [[ ! -L $storage && ! -L $backup && ! -L $identity ]] || fail 'Unexpected symlink'

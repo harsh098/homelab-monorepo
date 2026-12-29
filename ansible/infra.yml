@@ -32,7 +32,7 @@
       changed_when: false
       loop:
         - {path: /var/lib/homelab-db, role: db}
-        - {path: "{{ pool_path }}", role: vm}
+        - {path: "{{ pool_path }}", role: db}
         - {path: /var/lib/docker, role: mgmt}
         - {path: /var/lib/containerd, role: mgmt}
         - {path: /var/lib/homelab, role: mgmt}

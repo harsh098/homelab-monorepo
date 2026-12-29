@@ -21,7 +21,7 @@ entry() {
 }
 
 volume() {
-    local part=$2 size=$3 vg=vg_$1 name=homelab_$1 dir=/var/lib/homelab-$1
+    local part=$2 size=$3 vg=$4 name=homelab_$1 dir=/var/lib/homelab-$1
     local dev=/dev/$vg/$name map=/dev/mapper/$name key=$keys/$name.key uuid pv
     pv=$(pvs --noheadings -o pv_name -S "vg_name=$vg" | xargs)
     [[ $pv -ef $corsair-part$part ]] || { echo "Wrong PV for $vg: $pv" >&2; exit 1; }
@@ -53,10 +53,10 @@ volume() {
     findmnt -M "$dir" -o SOURCE,TARGET,FSTYPE
 }
 
-volume mgmt 1 80
-volume db 2 240
-volume vm 3 480
-for dir in /var/lib/homelab-{db,vm}/pool; do
+volume mgmt 1 15 vg_mgmt
+volume db 2 99 vg_k3s
+volume vm 3 39 vg_vm
+for dir in /var/lib/homelab-db/{pool,node}; do
     if [[ ! -d $dir ]]; then
         install -d -m 0755 "$dir"
         semanage fcontext -a -t virt_image_t "$dir(/.*)?"

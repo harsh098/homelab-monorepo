@@ -60,10 +60,10 @@
     "semantic_hash": "5f53990ad653a952d62ef5a9bb8acce1"
   },
   "terraform/layers/02-dns/.terraform.lock.hcl": {
-    "mtime": 1788248502.0716798,
-    "seen": 1789367263.9253197,
-    "ast_hash": "21c815fe90ca58d9a39e0ed7b48e7ed6",
-    "semantic_hash": "21c815fe90ca58d9a39e0ed7b48e7ed6"
+    "mtime": 1798567626.0152686,
+    "seen": 1798568295.3251143,
+    "ast_hash": "17fa2aafabd0504e247e0325dab72c59",
+    "semantic_hash": ""
   },
   "terraform/layers/02-dns/backend.tf": {
     "mtime": 1788071061.4650323,
@@ -72,22 +72,22 @@
     "semantic_hash": "e6b02ca53f9ae81c708b33cef0ba723d"
   },
   "terraform/layers/02-dns/main.tf": {
-    "mtime": 1795455453.357962,
-    "seen": 1795455685.8102415,
-    "ast_hash": "9a9b4400c3ddbf4e3ef21e413948a080",
+    "mtime": 1798567319.6883488,
+    "seen": 1798567325.4469793,
+    "ast_hash": "fa545e6ae5eb77adc9969e2e555fed66",
     "semantic_hash": ""
   },
   "terraform/layers/02-dns/providers.tf": {
-    "mtime": 1788248459.8429923,
-    "seen": 1789367263.9253228,
-    "ast_hash": "98bcbb9625ee5d7c43f240b544fe04ca",
-    "semantic_hash": "98bcbb9625ee5d7c43f240b544fe04ca"
+    "mtime": 1798566567.7532725,
+    "seen": 1798566746.4276133,
+    "ast_hash": "9009ae1e9f8023af8e08a3a9351b6199",
+    "semantic_hash": ""
   },
   "terraform/layers/02-dns/variables.tf": {
-    "mtime": 1788269946.8098805,
-    "seen": 1789367263.9253237,
-    "ast_hash": "988973354f727e570511ea633a165608",
-    "semantic_hash": "988973354f727e570511ea633a165608"
+    "mtime": 1798566567.7662725,
+    "seen": 1798566746.427614,
+    "ast_hash": "bf008f791ff800d794ae5e713e72f0d7",
+    "semantic_hash": ""
   },
   "terraform/layers/03-compute/.terraform.lock.hcl": {
     "mtime": 1791738943.821029,
@@ -102,9 +102,9 @@
     "semantic_hash": "3416fe3b9d08e9535aa2135a665ccbe7"
   },
   "terraform/layers/03-compute/main.tf": {
-    "mtime": 1789756856.159669,
-    "seen": 1789757422.6809807,
-    "ast_hash": "ddba93f235d47869b459e88021aba830",
+    "mtime": 1798545897.9903522,
+    "seen": 1798546544.2424483,
+    "ast_hash": "a17c9217e163d5cf5d99783e10b93e04",
     "semantic_hash": ""
   },
   "terraform/layers/03-compute/outputs.tf": {
@@ -228,21 +228,21 @@
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1796151186.855819,
-    "seen": 1796151195.067202,
-    "ast_hash": "a7fc4df96d097f8459ab4ab86dae9f89",
+    "mtime": 1798569623.9383676,
+    "seen": 1798569624.501318,
+    "ast_hash": "4b783cd3295c0b43d08d2628da180d8f",
     "semantic_hash": ""
   },
   "ansible/infra.yml": {
-    "mtime": 1795443770.4266567,
-    "seen": 1795443889.3871565,
-    "ast_hash": "4bf5e190768841fdb63ffbb1758a418d",
+    "mtime": 1798567682.0451684,
+    "seen": 1798568295.3251677,
+    "ast_hash": "db3d2d4445412b03bc7342e4908acbac",
     "semantic_hash": ""
   },
   "ansible/site.yml": {
-    "mtime": 1790443974.2147734,
-    "seen": 1790444264.4026403,
-    "ast_hash": "487cdc123692b0b500e27d5f13ccdb45",
+    "mtime": 1798566679.1420615,
+    "seen": 1798566746.4276655,
+    "ast_hash": "679d87205b2f1f650404e1f6d0d9b715",
     "semantic_hash": ""
   },
   "clusters/platform/flux-managed.yaml": {
@@ -270,9 +270,9 @@
     "semantic_hash": ""
   },
   "terraform/layers/02-dns/adguard-managed/AdGuardHome.yaml": {
-    "mtime": 1795455453.358962,
-    "seen": 1795455685.810405,
-    "ast_hash": "15af9a208e46c6ebfb3238de466850ea",
+    "mtime": 1798567627.7422965,
+    "seen": 1798568295.3252053,
+    "ast_hash": "e4c4c8913b9c52d813601470a7c8664a",
     "semantic_hash": ""
   },
   "tools/kubectl-keycloak-login.py": {
@@ -312,9 +312,9 @@
     "semantic_hash": ""
   },
   "clusters/platform/apps/headlamp/helmrelease.yaml": {
-    "mtime": 1791743823.3807557,
-    "seen": 1791744389.9952385,
-    "ast_hash": "47f3bced0438ccf93b555b0ec8549995",
+    "mtime": 1798461161.2455604,
+    "seen": 1798461306.978923,
+    "ast_hash": "2400b844704efa02a3cf2352e193c553",
     "semantic_hash": ""
   },
   "clusters/platform/controllers/cnpg/kustomization.yaml": {
@@ -551,18 +551,6 @@
     "ast_hash": "fd457334627c777b40524036c35e3b34",
     "semantic_hash": ""
   },
-  "terraform/layers/05-gcp/headlamp.tf": {
-    "mtime": 1791743676.060438,
-    "seen": 1791744389.9952204,
-    "ast_hash": "edc4ed9d481ef34cd5103ebd3ca46de8",
-    "semantic_hash": ""
-  },
-  "tools/build-headlamp-oidc-image.sh": {
-    "mtime": 1791743811.4675682,
-    "seen": 1791744389.9952269,
-    "ast_hash": "36105dddc2bb3b4989a71f0608c22206",
-    "semantic_hash": ""
-  },
   "terraform/layers/06-app-secrets/.terraform.lock.hcl": {
     "mtime": 1792591781.2437267,
     "seen": 1792591952.442803,
@@ -642,15 +630,15 @@
     "semantic_hash": ""
   },
   "ansible/apps.yml": {
-    "mtime": 1796151186.853819,
-    "seen": 1796151195.0670145,
-    "ast_hash": "32ce66becff79b2e51ed5f9e92dd9b33",
+    "mtime": 1798567319.6873488,
+    "seen": 1798567325.447027,
+    "ast_hash": "2d1d12990050085ef70c2b1cb12df630",
     "semantic_hash": ""
   },
   "apps/trilium/compose.yaml": {
-    "mtime": 1792674879.441587,
-    "seen": 1792674905.0374613,
-    "ast_hash": "9414d5bb4e208729b9dbfd28fe07a10b",
+    "mtime": 1798562185.5239182,
+    "seen": 1798562289.4581304,
+    "ast_hash": "a72ec9a912ec404fbb8ea5c64e392be0",
     "semantic_hash": ""
   },
   "terraform/modules/dns_record/main.tf": {
@@ -708,9 +696,9 @@
     "semantic_hash": ""
   },
   "tools/restore-trilium.py": {
-    "mtime": 1792675844.5827427,
-    "seen": 1792676321.6389258,
-    "ast_hash": "e103dc99bf8c51d7faa80856e23e5aaa",
+    "mtime": 1798562185.5299182,
+    "seen": 1798562289.4581082,
+    "ast_hash": "4c2258c0433e132aed7d7eb2d3fe21f2",
     "semantic_hash": ""
   },
   "tools/mint-trilium-vault-token.py": {
@@ -803,46 +791,118 @@
     "ast_hash": "36f1bdb8df73003b34ab6d7a80ec8f92",
     "semantic_hash": ""
   },
-  "apps/whisper/compose.yaml": {
-    "mtime": 1795453964.9251096,
-    "seen": 1795454010.873135,
-    "ast_hash": "c0b530b883cfc3caeede9fd4cf1106a1",
+  ".codex/skills/graphify/SKILL.md": {
+    "mtime": 1789367202.4862132,
+    "seen": 1798461306.9789102,
+    "ast_hash": "212b55d95333d84e14262f8ec83faa2b",
     "semantic_hash": ""
   },
-  "apps/whisper/ffmpeg-local": {
-    "mtime": 1795448241.481295,
-    "seen": 1795448309.7755756,
-    "ast_hash": "4b0934d5a672865b0f1fe19ccf28330b",
+  ".codex/skills/graphify/references/add-watch.md": {
+    "mtime": 1789367202.0484538,
+    "seen": 1798461306.9789112,
+    "ast_hash": "d59d027fe449f06aa03905a01184e779",
     "semantic_hash": ""
   },
-  "apps/assistant/compose.yaml": {
-    "mtime": 1795453950.527879,
-    "seen": 1795454010.8731322,
-    "ast_hash": "476168a16c1d28df94dbfcd14259d2de",
+  ".codex/skills/graphify/references/exports.md": {
+    "mtime": 1789367202.0484931,
+    "seen": 1798461306.9789116,
+    "ast_hash": "9da2a2152e60a22f07f05fed5158f287",
     "semantic_hash": ""
   },
-  "apps/ollama/models.yml": {
-    "mtime": 1795453929.1205359,
-    "seen": 1795454010.8731334,
-    "ast_hash": "7ebf1501d7f4234e01b2b7f788c1f7b7",
+  ".codex/skills/graphify/references/extraction-spec.md": {
+    "mtime": 1789367202.048537,
+    "seen": 1798461306.9789126,
+    "ast_hash": "bf895ec4d4e40f5f66f7d31c2a9bd4a7",
     "semantic_hash": ""
   },
-  "apps/whisper/models.yml": {
-    "mtime": 1795453938.5266867,
-    "seen": 1795454010.8731358,
-    "ast_hash": "308a051ff37aa2c26b5bb5ae931175f3",
+  ".codex/skills/graphify/references/github-and-merge.md": {
+    "mtime": 1789367202.048575,
+    "seen": 1798461306.978913,
+    "ast_hash": "cde13df085e4c492aeb7ba298a996d0d",
     "semantic_hash": ""
   },
-  "clusters/platform/apps/model-apis/ingress.yaml": {
-    "mtime": 1795455435.0506687,
-    "seen": 1795455685.810356,
-    "ast_hash": "916b81d748538e87641553841fdff5e2",
+  ".codex/skills/graphify/references/hooks.md": {
+    "mtime": 1789367202.0486095,
+    "seen": 1798461306.9789135,
+    "ast_hash": "3f545db6ce646650bb9de588f5512a27",
     "semantic_hash": ""
   },
-  "ansible/systemd/trilium-backup.service.j2": {
-    "mtime": 1792675669.181986,
-    "seen": 1796145016.4182086,
-    "ast_hash": "8b00c9602ded2f01327a65d65b075115",
+  ".codex/skills/graphify/references/query.md": {
+    "mtime": 1789367202.0486631,
+    "seen": 1798461306.9789143,
+    "ast_hash": "3c46f8ad006874260614ed8657d02307",
+    "semantic_hash": ""
+  },
+  ".codex/skills/graphify/references/transcribe.md": {
+    "mtime": 1789367202.0487041,
+    "seen": 1798461306.9789147,
+    "ast_hash": "67b6a5fa6c0974e18f60db9f8932fbd8",
+    "semantic_hash": ""
+  },
+  ".codex/skills/graphify/references/update.md": {
+    "mtime": 1789367202.0487537,
+    "seen": 1798461306.9789152,
+    "ast_hash": "9378bd03d56baaf78bd738ab3848f142",
+    "semantic_hash": ""
+  },
+  "terraform/layers/03-compute/storage.tf": {
+    "mtime": 1798559723.3294308,
+    "seen": 1798561113.437357,
+    "ast_hash": "17913d5aebfc850c3f5730aac5c26608",
+    "semantic_hash": ""
+  },
+  "graphify-out/memory/query_20261228_134615_049f3c15_can_i_use_this_homelab_to_manage_vms_on_the_host_d.md": {
+    "mtime": 1798465575.0564058,
+    "seen": 1798546544.242577,
+    "ast_hash": "116008dc7f31bf51af8e4e657221b75a",
+    "semantic_hash": ""
+  },
+  "ansible/storage/reconcile.sh": {
+    "mtime": 1798559774.6032538,
+    "seen": 1798561113.4373395,
+    "ast_hash": "a3304a0088d678763cb495a9d4488c49",
+    "semantic_hash": ""
+  },
+  "ansible/storage/map_topology.py": {
+    "mtime": 1798569187.0683448,
+    "seen": 1798569224.2274942,
+    "ast_hash": "652e0f5e082fc794b3ce60a994f04363",
+    "semantic_hash": ""
+  },
+  "ansible/storage-map.yml": {
+    "mtime": 1798569187.072345,
+    "seen": 1798569224.2275646,
+    "ast_hash": "9ef015421c08894ace7955105840ff94",
+    "semantic_hash": ""
+  },
+  "ansible/storage/layouts.yml": {
+    "mtime": 1798569187.064345,
+    "seen": 1798569224.227565,
+    "ast_hash": "e617b85f1dc407a6664e629489f16235",
+    "semantic_hash": ""
+  },
+  "ansible/dns.yml": {
+    "mtime": 1798567682.0461686,
+    "seen": 1798568295.325167,
+    "ast_hash": "f1f4cb0a6695ce4f0752fb82197ced0f",
+    "semantic_hash": ""
+  },
+  "ansible/trilium.yml": {
+    "mtime": 1798567682.0481687,
+    "seen": 1798568295.3251703,
+    "ast_hash": "687a33fb28e3afd037c1985f85392931",
+    "semantic_hash": ""
+  },
+  "ansible/storage-apply.yml": {
+    "mtime": 1798569187.076345,
+    "seen": 1798569224.2275639,
+    "ast_hash": "c2f8092033be5985451e09a648664390",
+    "semantic_hash": ""
+  },
+  "docs/storage-partition-runbook.md": {
+    "mtime": 1798569616.3622458,
+    "seen": 1798569624.5013537,
+    "ast_hash": "b28907f734595be7fcaa5922c5302206",
     "semantic_hash": ""
   }
 }

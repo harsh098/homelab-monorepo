@@ -52,6 +52,11 @@ anything. To declaratively grow an LV/LUKS/ext4 size defined in
 ```bash
 ansible-playbook -i ansible/inventory.ini ansible/storage-apply.yml --ask-become-pass
 ```
+
+To add a new partition, PV, VG, or encrypted LV step by step and record it in
+`ansible/storage/layouts.yml`, follow
+[docs/storage-partition-runbook.md](docs/storage-partition-runbook.md).
+
 Keep a secure off-device copy of `/etc/cryptsetup-keys.d/homelab_mgmt.key` and
 `/etc/cryptsetup-keys.d/homelab_trilium.key`, and do not move or delete the
 checkout while its data paths are bind-mounted.

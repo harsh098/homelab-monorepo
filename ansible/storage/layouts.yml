@@ -7,44 +7,22 @@ homelab_storage:
   partitions:
     database:
       number: 1
+      vg: vg_db
       offset_bytes: 1048576
       bytes: 17180917760
       partuuid: 2e5da39c-34d5-4cb7-9955-32e9411213fa
     management:
       number: 2
+      vg: vg_mgmt
       offset_bytes: 99999547392
       bytes: 107375230976
       partuuid: 0ffa60f2-6d3f-4ab2-b127-82bacafe92e0
     containers:
       number: 3
+      vg: vg_containers
       offset_bytes: 400000286720
       bytes: 42950721536
       partuuid: 684182cf-4d75-4563-aa5c-c380ab79eff0
-    virtual_machines:
-      # Proposed 64 GiB PV in the tail gap. No PARTUUID until it exists.
-      number: 4
-      offset_bytes: 442951008256
-      bytes: 68719476736
-
-  layouts:
-    current:
-      database: vg_db
-      management: vg_mgmt
-      containers: vg_vm
-    podman:
-      database: vg_db
-      management: vg_mgmt
-      containers: vg_vm
-    vm_split:
-      database: vg_db
-      management: vg_mgmt
-      containers: vg_containers
-      virtual_machines: vg_vm
-    podman_vm_split:
-      database: vg_db
-      management: vg_mgmt
-      containers: vg_containers
-      virtual_machines: vg_vm
 
   volumes:
     - partition: management
@@ -55,10 +33,7 @@ homelab_storage:
         - {target: /var/lib/homelab-mgmt, root: /}
         - {target: /var/tmp/homelab-libvirt, root: /node}
         - {target: /var/mnt/nvme/homelab, root: /router}
-        - {target: /var/lib/docker, root: /docker, layouts: [current, vm_split]}
-        - {target: /var/lib/containerd, root: /containerd, layouts: [current, vm_split]}
-        - {target: /var/lib/homelab, root: /homelab, layouts: [current, vm_split]}
-        - {target: /var/lib/containers/storage, root: /podman, layouts: [podman, podman_vm_split]}
+        - {target: /var/lib/containers/storage, root: /podman}
         - target: "{{ playbook_dir | dirname }}/terraform/layers/03-compute/images"
           root: /images
         - target: "{{ playbook_dir | dirname }}/terraform/layers/02-dns/adguard-managed"

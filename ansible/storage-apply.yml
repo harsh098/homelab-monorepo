@@ -3,17 +3,9 @@
   hosts: localhost
   connection: local
   gather_facts: false
-  vars:
-    homelab_storage_layout: podman
   vars_files:
     - storage/layouts.yml
   tasks:
-    - name: Verify the selected layout exists and matches the host before resizing
-      ansible.builtin.assert:
-        that:
-          - homelab_storage_layout in homelab_storage.layouts
-        quiet: true
-
     - name: Require each target volume to already be unlocked and mounted
       ansible.builtin.command:
         argv: [findmnt, -rn, -M, "{{ item.mounts[0].target }}", -S, "{{ item.mapper }}", -t, ext4]
@@ -25,21 +17,21 @@
     - name: Ensure LVM logical volume sizes match layouts.yml (never shrink)
       become: true
       community.general.lvol:
-        vg: "{{ homelab_storage.layouts[homelab_storage_layout][item.partition] }}"
+        vg: "{{ homelab_storage.partitions[item.partition].vg }}"
         lv: "{{ item.name }}"
         size: "{{ (item.bytes // 1048576) }}m"
         shrink: false
         resizefs: false
       loop: "{{ homelab_storage.volumes }}"
       loop_control:
-        label: "{{ homelab_storage.layouts[homelab_storage_layout][item.partition] }}/{{ item.name }}"
+        label: "{{ homelab_storage.partitions[item.partition].vg }}/{{ item.name }}"
 
     - name: Expand LUKS2 active mapping when the backing LV grew
       become: true
       ansible.builtin.shell:
         cmd: |
           set -euo pipefail
-          vg={{ homelab_storage.layouts[homelab_storage_layout][item.partition] | quote }}
+          vg={{ homelab_storage.partitions[item.partition].vg | quote }}
           lv={{ item.name | quote }}
           map_name={{ item.mapper | basename | quote }}
           lv_sectors=$(blockdev --getsz "/dev/$vg/$lv")

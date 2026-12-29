@@ -3,20 +3,12 @@
   hosts: localhost
   connection: local
   gather_facts: false
-  vars:
-    homelab_storage_layout: podman
   vars_files:
     - storage/layouts.yml
   tasks:
-    - name: Check the selected storage layout
-      ansible.builtin.assert:
-        that: homelab_storage_layout in homelab_storage.layouts
-        fail_msg: "Choose one of {{ homelab_storage.layouts.keys() | list | join(', ') }}."
-        quiet: true
-
-    - name: Match the selected layout against UDisks2 and the mount table
+    - name: Match the declared layout against UDisks2 and the mount table
       ansible.builtin.command:
-        argv: [/usr/bin/python3, "{{ playbook_dir }}/storage/map_topology.py", "{{ homelab_storage_layout }}"]
+        argv: [/usr/bin/python3, "{{ playbook_dir }}/storage/map_topology.py"]
         stdin: "{{ homelab_storage | to_json }}"
       register: storage_map
       check_mode: false  # Inventory only; also run when Ansible is in check mode.

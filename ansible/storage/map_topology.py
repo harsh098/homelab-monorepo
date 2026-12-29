@@ -38,7 +38,7 @@ def one(items, label):
     return items[0]
 
 
-def map_topology(config, layout, objects, mounts):
+def map_topology(config, objects, mounts):
     block = interface(objects, 'Block')
     disk = config['disk']
     device = str(Path(disk['path']).resolve(strict=True))
@@ -46,28 +46,26 @@ def map_topology(config, layout, objects, mounts):
     expect(block[disk_path]['Size'], disk['bytes'], f'{device} disk size in bytes')
     expect(interface(objects, 'PartitionTable')[disk_path]['Type'], 'gpt', f'{device} partition table')
 
-    assignments = config['layouts'][layout]
     specs = config['partitions']
     partitions = {
         part['Number']: (path, part)
         for path, part in interface(objects, 'Partition').items() if part['Table'] == disk_path
     }
-    expect(sorted(partitions), sorted(specs[role]['number'] for role in assignments),
-           f'{layout} partition numbers on {device}')
+    expect(sorted(partitions), sorted(spec['number'] for spec in specs.values()),
+           f'partition numbers on {device}')
 
     pvs = interface(objects, 'PhysicalVolume')
     vgs = interface(objects, 'VolumeGroup')
     memberships = {}
     group_paths = {}
-    report = {'layout': layout, 'disk': disk['path'], 'device': device, 'groups': {}}
-    for role, vg in assignments.items():
-        spec = specs[role]
+    report = {'disk': disk['path'], 'device': device, 'groups': {}}
+    for role, spec in specs.items():
+        vg = spec['vg']
         path, part = partitions[spec['number']]
         label = f'{role} ({device_name(block[path])})'
         expect(part['Offset'], spec['offset_bytes'], f'{label} partition start in bytes')
         expect(part['Size'], spec['bytes'], f'{label} partition size in bytes')
-        if 'partuuid' in spec:
-            expect(part['UUID'].lower(), spec['partuuid'], f'{label} PARTUUID')
+        expect(part['UUID'].lower(), spec['partuuid'], f'{label} PARTUUID')
         if path not in pvs:
             raise ValueError(f'{label}: not an LVM physical volume')
         group_path = pvs[path]['VolumeGroup']
@@ -93,7 +91,7 @@ def map_topology(config, layout, objects, mounts):
         expect(sorted(members), sorted(memberships[vg]), f'{vg} PV membership')
         actual = {props['Name']: (path, props) for path, props in lvs.items()
                   if props['VolumeGroup'] == group_path}
-        expected = [volume for volume in config['volumes'] if assignments[volume['partition']] == vg]
+        expected = [volume for volume in config['volumes'] if specs[volume['partition']]['vg'] == vg]
         expect(sorted(actual), sorted(volume['name'] for volume in expected), f'{vg} logical volumes')
         for volume in expected:
             name = volume['name']
@@ -108,11 +106,7 @@ def map_topology(config, layout, objects, mounts):
                             f'{label} unlocked mapper')
             mapper = Path(volume['mapper']).resolve(strict=True)
             expect(Path(device_name(cleartext)).resolve(strict=True), mapper, f'{label} mapper device')
-            active_mounts = [
-                mount for mount in volume['mounts']
-                if 'layouts' not in mount or layout in mount['layouts']
-            ]
-            for mount in active_mounts:
+            for mount in volume['mounts']:
                 target = mount['target']
                 row = one([row for row in mounts if row['target'] == target], target)
                 source = Path(row['source'].split('[', 1)[0]).resolve(strict=True)
@@ -121,19 +115,18 @@ def map_topology(config, layout, objects, mounts):
                 expect(row['fsroot'], mount['root'], f'{target} filesystem root')
             report['groups'][vg]['lvs'].append({
                 'name': name, 'bytes': props['Size'], 'mapper': volume['mapper'],
-                'mounts': [mount['target'] for mount in active_mounts],
+                'mounts': [mount['target'] for mount in volume['mounts']],
             })
     return report
 
 
 def main():
     config = json.load(sys.stdin)
-    layout = sys.argv[1]
     objects, = read_json('busctl', '--system', '--auto-start=no', '--json=short', 'call', UDISKS,
                          '/org/freedesktop/UDisks2', 'org.freedesktop.DBus.ObjectManager',
                          'GetManagedObjects')['data']
     mounts = read_json('findmnt', '--json', '--list', '--output', 'TARGET,SOURCE,FSTYPE,FSROOT')['filesystems']
-    print(json.dumps(map_topology(config, layout, objects, mounts)))
+    print(json.dumps(map_topology(config, objects, mounts)))
 
 
 if __name__ == '__main__':

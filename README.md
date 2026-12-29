@@ -16,7 +16,7 @@ This repository provisions a small, single-node Ubuntu K3s homelab. Ansible owns
 | --- | --- | --- |
 | `vg_mgmt` | `p2`, 100 GiB | Platform storage on encrypted `homelab_mgmt` (99 GiB). |
 | `vg_db` | `p1`, 16 GiB | Empty by default. Allocate storage only on explicit request for a database, test, or similar workload. |
-| `vg_vm` | `p3`, 40 GiB | General-purpose workloads. Trilium uses a dedicated 5 GiB encrypted LV; other workloads allocate independent volumes as needed. |
+| `vg_containers` | `p3`, 40 GiB | Non-management application storage. Trilium uses a dedicated 5 GiB encrypted LV. |
 
 `/var/lib/homelab-mgmt/node` backs the `homelab-dir` libvirt pool via
 `/var/tmp/homelab-libvirt`. K3s has a 40 GiB root disk and a separate 32 GiB
@@ -28,41 +28,30 @@ management storage. The VM image library stays on
 `vg_mgmt` as a platform asset. If Harbor is deployed later, give its registry
 data dedicated storage under `vg_mgmt`; Harbor isn't installed by this setup.
 
-For a new VM, provision a **new** disk sized for that workload. Use `vg_vm`
-for general-purpose allocations; don't attach a K3s disk to another guest.
+For a new VM, allocate a dedicated partition and VG in the unpartitioned space;
+don't attach a K3s disk to another guest.
 Use `vgs` for VG capacity and `sudo sfdisk --list-free
 /dev/disk/by-id/nvme-eui.6479a7abdac0063f` for unpartitioned capacity.
 The unused space is in three gaps, not one contiguous extent.
 
-### Check the current or proposed layout
+### Check or reconcile the layout
 
-`ansible/storage/layouts.yml` records the expected Corsair layouts:
-
-- `current` / `podman`: `p1` → `vg_db`, `p2` → `vg_mgmt`, `p3` → `vg_vm` (Trilium),
-  matching either the legacy Docker mounts (`current`) or system Podman (`podman`).
-- `vm_split` / `podman_vm_split`: `p1` and `p2` unchanged; `p3` → `vg_containers`
-  (same Trilium LV); a new 64 GiB `p4` → `vg_vm`, with no LVs yet.
-Run the read-only map on Bluefin as your normal user:
+`ansible/storage/layouts.yml` declares the Corsair layout (`p1` → `vg_db`,
+`p2` → `vg_mgmt`, `p3` → `vg_containers`). Run the read-only check as your
+normal user:
 
 ```bash
 ansible-playbook -i ansible/inventory.ini ansible/storage-map.yml --check
 ```
 
-It uses the disk's stable ID, UDisks2 LVM2 facts, and the live mount table.
 It checks partition boundaries, PV membership, LVs, encrypted mappings, and
-bind mount sources, then reports capacity and free bytes per VG. It does not
-rename groups, edit GPT, mount devices, or start services.
-
-The default profile is `podman`. Pass `-e homelab_storage_layout=podman_vm_split`
-after splitting `vg_vm` (or `current`/`vm_split` for legacy Docker mounts).
-Selecting a profile that doesn't match the host reports drift; it does not
-apply the layout. To declaratively grow an LV/LUKS/ext4 size defined in
+bind mount sources through UDisks2 and the mount table without changing
+anything. To declaratively grow an LV/LUKS/ext4 size defined in
 `ansible/storage/layouts.yml` (never shrinking), run:
 
 ```bash
 ansible-playbook -i ansible/inventory.ini ansible/storage-apply.yml --ask-become-pass
 ```
-
 Keep a secure off-device copy of `/etc/cryptsetup-keys.d/homelab_mgmt.key` and
 `/etc/cryptsetup-keys.d/homelab_trilium.key`, and do not move or delete the
 checkout while its data paths are bind-mounted.
@@ -952,7 +941,7 @@ into the child module without replacing the record.
    The playbook applies `07-apps` and `08-app-backups`, deploys `trilium.service`
    with a 1 GiB container memory limit on `trilium_origin`, and installs a daily
    GCS backup timer. Trilium listens only on `127.0.0.1:8080`. Its data persists
-   at `/var/lib/homelab-trilium/data` on `vg_vm/trilium`. A first run does
+   at `/var/lib/homelab-trilium/data` on `vg_containers/trilium`. A first run does
    **not** install `trilium-cloudflared.container`: open `http://127.0.0.1:8080`
    on the host and complete Trilium setup, including a password. Back up
    `/etc/cryptsetup-keys.d/homelab_trilium.key` securely off-device. The Quadlet

@@ -13,11 +13,12 @@ User=65532:65532
 DropCapability=ALL
 NoNewPrivileges=true
 ReadOnly=true
+Tmpfs=/run/secrets:rw,noexec,nosuid,nodev,size=64k
 Exec=tunnel --no-autoupdate run --token-file /run/secrets/trilium-tunnel-token
 Volume=/opt/homelab/apps/trilium/trilium-tunnel-token:/run/secrets/trilium-tunnel-token:ro,Z
 
 [Service]
-Restart=unless-stopped
+Restart=always
 
 [Install]
 WantedBy=multi-user.target

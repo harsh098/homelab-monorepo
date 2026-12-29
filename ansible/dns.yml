@@ -48,13 +48,14 @@
 
     - name: Require encrypted management storage for Podman and AdGuard data
       ansible.builtin.command:
-        argv: [findmnt, -rn, -M, "{{ item.path }}", -S, "{{ item.source }}", -t, ext4]
+        argv: [findmnt, -rn, -M, "{{ item.path }}", -S, /dev/mapper/homelab_mgmt, -t, ext4, -o, SOURCE]
+      register: dns_mounts
       changed_when: false
+      failed_when: dns_mounts.rc != 0 or (dns_mounts.stdout | trim) != item.source
       loop:
         - {path: /var/lib/homelab-mgmt, source: /dev/mapper/homelab_mgmt}
         - {path: /var/lib/containers/storage, source: "/dev/mapper/homelab_mgmt[/podman]"}
         - {path: "{{ adguard_managed_dir }}", source: "/dev/mapper/homelab_mgmt[/adguard-managed]"}
-
     - name: Refuse to clash with a running legacy Docker adguardhome container
       become: true
       ansible.builtin.shell: |

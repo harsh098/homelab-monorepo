@@ -28,14 +28,15 @@
   tasks:
     - name: Require platform services to be on encrypted management storage
       ansible.builtin.command:
-        argv: [findmnt, -rn, -M, "{{ item.path }}", -S, "{{ item.source }}", -t, ext4]
+        argv: [findmnt, -rn, -M, "{{ item.path }}", -S, /dev/mapper/homelab_mgmt, -t, ext4, -o, SOURCE]
+      register: mgmt_mounts
       changed_when: false
+      failed_when: mgmt_mounts.rc != 0 or (mgmt_mounts.stdout | trim) != item.source
       loop:
         - {path: /var/lib/homelab-mgmt, source: /dev/mapper/homelab_mgmt}
         - {path: "{{ pool_path }}", source: "/dev/mapper/homelab_mgmt[/node]"}
         - {path: /var/lib/containers/storage, source: "/dev/mapper/homelab_mgmt[/podman]"}
         - {path: "{{ playbook_dir }}/../terraform/layers/02-dns/adguard-managed", source: "/dev/mapper/homelab_mgmt[/adguard-managed]"}
-
     - name: Ensure required host services are running
       become: true
       ansible.builtin.systemd_service:

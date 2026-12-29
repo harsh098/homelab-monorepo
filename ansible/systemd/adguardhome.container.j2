@@ -21,7 +21,7 @@ Volume={{ adguard_work_dir }}:/opt/adguardhome/work:rw,Z
 WorkingDir=/opt/adguardhome/work
 
 [Service]
-Restart=unless-stopped
+Restart=always
 
 [Install]
 WantedBy=multi-user.target

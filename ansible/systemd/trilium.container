@@ -16,7 +16,7 @@ Volume=/var/lib/homelab-trilium/data:/home/node/trilium-data:rw,Z
 PodmanArgs=--memory=1g
 
 [Service]
-Restart=unless-stopped
+Restart=always
 
 [Install]
 WantedBy=multi-user.target

@@ -130,12 +130,13 @@
     - name: Require encrypted Trilium and Podman filesystems
       tags: [trilium, trilium_runtime]
       ansible.builtin.command:
-        argv: [findmnt, -rn, -M, "{{ item.path }}", -S, "{{ item.source }}", -t, ext4]
+        argv: [findmnt, -rn, -M, "{{ item.path }}", -S, "{{ item.dev }}", -t, ext4, -o, SOURCE]
+      register: trilium_mounts
       changed_when: false
+      failed_when: trilium_mounts.rc != 0 or (trilium_mounts.stdout | trim) != item.source
       loop:
-        - {path: /var/lib/homelab-trilium, source: /dev/mapper/homelab_trilium}
-        - {path: /var/lib/containers/storage, source: "/dev/mapper/homelab_mgmt[/podman]"}
-
+        - {path: /var/lib/homelab-trilium, dev: /dev/mapper/homelab_trilium, source: /dev/mapper/homelab_trilium}
+        - {path: /var/lib/containers/storage, dev: /dev/mapper/homelab_mgmt, source: "/dev/mapper/homelab_mgmt[/podman]"}
     - name: Refuse to clash with running legacy Docker Trilium containers
       tags: [trilium, trilium_runtime]
       become: true

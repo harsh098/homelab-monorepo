@@ -10,75 +10,54 @@ This repository provisions a small, single-node Ubuntu K3s homelab. Ansible owns
 - An SSH key usable for the Ubuntu node
 - GCS authentication for the configured Terraform backend
 
-## Bluefin storage migration
+## Bluefin storage
 
-`ansible/storage.yml` migrates the **existing** single-node lab. It is not a
-fresh-install playbook. It expects the Corsair EUI and three empty LVM groups
-in `ansible/storage/volumes.sh`, an initialized `03-compute` backend, the
-existing SSH host key for `ubuntu@192.168.10.220`, and desktop polkit approval.
-Take verified off-device backups first. Run as the desktop user, **not** root.
+| Group | Corsair partition | Purpose |
+| --- | --- | --- |
+| `vg_mgmt` | `p2`, 100 GiB | Platform storage on encrypted `homelab_mgmt` (99 GiB). |
+| `vg_db` | `p1`, 16 GiB | Empty by default. Allocate storage only on explicit request for a database, test, or similar workload. |
+| `vg_vm` | `p3`, 40 GiB | Empty by default. General-purpose workloads allocate independent volumes as needed. |
+
+`/var/lib/homelab-mgmt/node` backs the `homelab-dir` libvirt pool via
+`/var/tmp/homelab-libvirt`. K3s has a 40 GiB root disk and a separate 32 GiB
+sparse disk for local-path PVCs at `/var/lib/rancher/k3s/storage` in the
+guest. Keycloak's PostgreSQL is a platform workload and doesn't use
+`vg_db`. Docker, containerd, Trilium, AdGuard, and the current router,
+image, and stopped model stores also live on management storage.
+
+For a new VM, provision a **new** disk sized for that workload. Use `vg_vm`
+for general-purpose allocations; don't attach a K3s disk to another guest.
+Use `vgs` for VG capacity and `sudo sfdisk --list-free
+/dev/disk/by-id/nvme-eui.6479a7abdac0063f` for unpartitioned capacity.
+The unused space is in three gaps, not one contiguous extent.
+
+### Migrating the old storage layout
+
+`ansible/storage.yml` is a one-time cutover from the compacted
+`vg_mgmt`/`vg_k3s`/`vg_vm` layout. It preserves partition boundaries, guest
+disk sizes, the PVC filesystem UUID, and the K3s domain UUID. Run it as the
+desktop user during a maintenance window, with SSH and the OpenTofu backend
+available. Stop Ollama and Whisper before starting. Keep other OpenTofu
+operations out of `03-compute` during migration.
 
 ```bash
-ansible-playbook -i ansible/inventory.ini ansible/storage.yml --tags volumes
-ansible-playbook -i ansible/inventory.ini ansible/storage.yml --tags vm
-ansible-playbook -i ansible/inventory.ini ansible/storage.yml --tags db
-ansible-playbook -i ansible/inventory.ini ansible/storage.yml --tags docker
-ansible-playbook -i ansible/inventory.ini ansible/storage.yml --tags assets
+ansible-playbook -i ansible/inventory.ini ansible/storage.yml \
+  -e confirm_topology=6479a7abdac0063f
 ```
 
-The first phase creates LUKS2/ext4 on new LVs only. **Back up the three
-`/etc/cryptsetup-keys.d/homelab_*.key` files separately in secure offline
-storage before cutover.** The encrypted system disk holds the only local
-unlock keys. Do not put them in Git or OpenTofu state. `crypttab` and `fstab`
-unlock and mount the volumes; service dependencies prevent fallback to the
-system disk. Verify the mounts with `findmnt` after a host restart.
+Ansible stages data, backs up the stopped VM, switches the mounts, and
+verifies K3s, DNS, and Trilium before retiring the old volumes. Models stay
+stopped and desktop Podman is untouched. OpenTofu adopts the relocated PVC
+disk without recreating the domain. To run individual phases, use `--tags
+stage`, `cutover`, `reconcile`, `models`, or `retire` after checking their
+prerequisites. Don't apply a compute plan that proposes changes after cutover.
 
-| Group | VG / LV (GiB) | Mount and contents |
-| --- | ---: | --- |
-| `vg_k3s` | 100 / 99 | `/var/lib/homelab-db`: `node` → `homelab-dir` (40 GiB root, seed, base and detached mail archive); `pool` → `homelab-db` (32 GiB PVC disk) |
-| `vg_mgmt` | 16 / 15 | `/var/lib/homelab-mgmt`: Docker, containerd, Trilium and AdGuard data |
-| `vg_vm` | 40 / 39 | `/var/lib/homelab-vm`: router images, image downloads and isolated rootless model store |
-
-Keep the rest of the Corsair **unpartitioned**. Check `sudo sfdisk --list-free
-/dev/disk/by-id/nvme-eui.6479a7abdac0063f` before provisioning. There are
-three gaps, not a single contiguous extent. For a new VM, allocate a new
-partition and VG in a gap, or grow an existing partition into its adjacent
-gap before growing its PV. Create a separate encrypted LV and libvirt pool
-and a **new** guest disk. Never attach either K3s volume to another VM.
-The `homelab_db` mapper name is retained to preserve the existing paths.
-
-`ansible/compact.yml` is a one-time **offline** transition from the original
-80/240/480 GiB LVs on this specific Corsair. It is not a general resize tool.
-It needs the original GPT identifiers, stopped model services, at least 80 GB
-free under `/var/lib`, and an approved maintenance window. It saves GPT, VG,
-LUKS headers, and verified filesystem copies in `/var/lib/homelab-compact-backup`.
-Inspect `journalctl -t homelab-compact` and the checkpoint files
-before recovery. Do not restore old partition/LV sizes in isolation or start
-services against partially migrated trees. After cutover, run the `reconcile`
-tag of `storage.yml` to refresh the PVC disk size without recreating it.
-
-During the `vm` phase of `storage.yml`, the VM stays running. Two full
-QEMU mirror/pivot operations move `vda` via
-`bridge.qcow2` so the final bind mount preserves OpenTofu volume IDs. During a
-transfer, monitor `virsh -c qemu:///system blockjob k3s-node vda --info`.
-If interrupted, check `domblklist` and the active job before doing anything:
-the bridge may be the **only current disk**. Never start the stale original.
-Autostart is disabled during the pivots. The old pool and domain XML remain in
-`/var/lib/homelab-vm-rollback`.
-
-Run `db` before a normal compute apply. The pinned provider treats disk changes
-as replacements. The playbook provisions only the new volume, attaches it to
-both live and persistent XML, requires a no-change plan and refreshes state.
-K3s workloads stop for the checksum-verified local-path transfer. `vdb` mounts
-at `/var/lib/rancher/k3s/storage` by UUID; the original is the adjacent
-`storage.pre-homelab-pvc`. The K3s control-plane database stays on `vda`.
-The `docker` phase separately interrupts DNS and Trilium for final sync.
-Bind mounts preserve original host paths, including the checkout paths for
-AdGuard and compute images. Do not move or delete the checkout while mounted.
-Original Docker trees use `.pre-homelab-mgmt`; the AdGuard and image copies
-are `~/.adguard-managed.pre-homelab-mgmt` and `~/.homelab-images-rollback`.
-Rollback copies are stale after cutover. Reconcile any subsequent writes
-before restoring them. Retire copies only after verifying backups and reboot.
+The encrypted system SSD keeps the offline K3s copy and prior configuration
+at `/var/lib/homelab-topology-backup`. Don't boot a stale copy alongside the
+current VM. Keep a secure off-device copy of
+`/etc/cryptsetup-keys.d/homelab_mgmt.key` and confirm mounts after a planned
+host reboot before removing the backup. Don't move or delete the checkout
+while its data paths are bind-mounted.
 
 ## Provision the compute node
 
@@ -909,14 +888,13 @@ controls.
 
 ## Run the local Ollama assistant
 
-Ollama and Whisper use `podman-compose` and a separate rootless store. The
-`assets` phase copies the stopped services' images and data, leaving the
-desktop toolbox and original containers alone. Do not start both copies.
-Inspect the migrated store with:
+Ollama and Whisper use `podman-compose` and an isolated rootless Podman
+store on `vg_mgmt`; desktop Podman uses its own store. Don't start copies
+from both stores. Inspect the homelab store with:
 
 ```bash
-CONTAINERS_STORAGE_CONF=/var/lib/homelab-vm/models/storage.conf \
-CONTAINERS_CONF_OVERRIDE=/var/lib/homelab-vm/models/containers.conf podman ps -a
+CONTAINERS_STORAGE_CONF=/var/lib/homelab-mgmt/models/storage.conf \
+CONTAINERS_CONF_OVERRIDE=/var/lib/homelab-mgmt/models/containers.conf podman ps -a
 ```
 
 `ansible/apps.yml` starts Ollama on `127.0.0.1:11434` and pulls missing

@@ -37,9 +37,22 @@
   connection: local
   gather_facts: false
   tags: [ollama, ollama_models]
-  environment:
-    CONTAINERS_STORAGE_CONF: /var/lib/homelab-vm/models/storage.conf
-    CONTAINERS_CONF_OVERRIDE: /var/lib/homelab-vm/models/containers.conf
+  environment: &model_store
+    CONTAINERS_STORAGE_CONF: /var/lib/homelab-mgmt/models/storage.conf
+    CONTAINERS_CONF_OVERRIDE: /var/lib/homelab-mgmt/models/containers.conf
+    CONTAINER_HOST: ""
+    CONTAINER_CONNECTION: ""
+  pre_tasks: &model_store_guard
+    - name: Require the encrypted platform filesystem for the model store
+      ansible.builtin.command:
+        argv: [findmnt, -rn, -M, /var/lib/homelab-mgmt, -S, /dev/mapper/homelab_mgmt, -t, ext4]
+      changed_when: false
+
+    - name: Require the verified migration and model store configuration
+      ansible.builtin.command:
+        argv: [test, -f, "/var/lib/homelab-mgmt/models/{{ item }}"]
+      changed_when: false
+      loop: [.migrated, storage.conf, containers.conf]
   vars_files:
     - ../apps/ollama/models.yml
   tasks:
@@ -73,14 +86,14 @@
   vars_files:
     - ../apps/whisper/models.yml
   environment:
-    CONTAINERS_STORAGE_CONF: /var/lib/homelab-vm/models/storage.conf
-    CONTAINERS_CONF_OVERRIDE: /var/lib/homelab-vm/models/containers.conf
+    <<: *model_store
     WHISPER_MODEL_ID: "{{ whisper_model.id }}"
     WHISPER_GGML_URL: "{{ whisper_model.ggml_url }}"
     WHISPER_GGML_SHA256: "{{ whisper_model.ggml_sha256 }}"
     WHISPER_ENCODER_URL: "{{ whisper_model.encoder_url }}"
     WHISPER_ENCODER_XML_SHA256: "{{ whisper_model.encoder_xml_sha256 }}"
     WHISPER_ENCODER_BIN_SHA256: "{{ whisper_model.encoder_bin_sha256 }}"
+  pre_tasks: *model_store_guard
   tasks:
     - name: Build and start the rootless Whisper service
       ansible.builtin.command:
@@ -102,6 +115,7 @@
   connection: local
   gather_facts: false
   tags: [never, model_boot]
+  pre_tasks: *model_store_guard
   tasks:
     - name: Enable the rootless service manager at boot
       ansible.builtin.command:

@@ -1,14 +1,17 @@
 [Unit]
 Description=Homelab Ollama and Whisper containers
-AssertPathIsMountPoint=/var/lib/homelab-vm
+AssertPathIsMountPoint=/var/lib/homelab-mgmt
+AssertPathExists=/var/lib/homelab-mgmt/models/.migrated
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-Environment=CONTAINERS_STORAGE_CONF=/var/lib/homelab-vm/models/storage.conf
-Environment=CONTAINERS_CONF_OVERRIDE=/var/lib/homelab-vm/models/containers.conf
-ExecStart=/usr/bin/podman start assistant-ollama-1 whisper-whisper-1
-ExecStop=/usr/bin/podman stop assistant-ollama-1 whisper-whisper-1
+Environment=CONTAINERS_STORAGE_CONF=/var/lib/homelab-mgmt/models/storage.conf
+Environment=CONTAINERS_CONF_OVERRIDE=/var/lib/homelab-mgmt/models/containers.conf
+UnsetEnvironment=STORAGE_DRIVER STORAGE_OPTS
+ExecStartPre=/usr/bin/findmnt -rn -M /var/lib/homelab-mgmt -S /dev/mapper/homelab_mgmt -t ext4
+ExecStart=/usr/bin/podman --remote=false start assistant-ollama-1 whisper-whisper-1
+ExecStop=/usr/bin/podman --remote=false stop assistant-ollama-1 whisper-whisper-1
 
 [Install]
 WantedBy=default.target

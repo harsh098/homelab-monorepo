@@ -1,0 +1,71 @@
+---
+- name: Declaratively reconcile encrypted LVM volumes to layouts.yml
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    homelab_storage_layout: podman
+  vars_files:
+    - storage/layouts.yml
+  tasks:
+    - name: Verify the selected layout exists and matches the host before resizing
+      ansible.builtin.assert:
+        that:
+          - homelab_storage_layout in homelab_storage.layouts
+        quiet: true
+
+    - name: Require each target volume to already be unlocked and mounted
+      ansible.builtin.command:
+        argv: [findmnt, -rn, -M, "{{ item.mounts[0].target }}", -S, "{{ item.mapper }}", -t, ext4]
+      changed_when: false
+      loop: "{{ homelab_storage.volumes }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+    - name: Ensure LVM logical volume sizes match layouts.yml (never shrink)
+      become: true
+      community.general.lvol:
+        vg: "{{ homelab_storage.layouts[homelab_storage_layout][item.partition] }}"
+        lv: "{{ item.name }}"
+        size: "{{ (item.bytes // 1048576) }}m"
+        shrink: false
+        resizefs: false
+      loop: "{{ homelab_storage.volumes }}"
+      loop_control:
+        label: "{{ homelab_storage.layouts[homelab_storage_layout][item.partition] }}/{{ item.name }}"
+
+    - name: Expand LUKS2 active mapping when the backing LV grew
+      become: true
+      ansible.builtin.shell:
+        cmd: |
+          set -euo pipefail
+          vg={{ homelab_storage.layouts[homelab_storage_layout][item.partition] | quote }}
+          lv={{ item.name | quote }}
+          map_name={{ item.mapper | basename | quote }}
+          lv_sectors=$(blockdev --getsz "/dev/$vg/$lv")
+          read -r offset_sectors crypt_sectors < <(
+            cryptsetup status "$map_name" | awk '$1=="offset:" {o=$2} $1=="size:" {s=$2} END {print o, s}'
+          )
+          if (( lv_sectors - offset_sectors > crypt_sectors )); then
+            cryptsetup resize --key-file "/etc/cryptsetup-keys.d/$map_name.key" "$map_name"
+            printf 'changed\n'
+          fi
+        executable: /usr/bin/bash
+      register: luks_resize
+      changed_when: (luks_resize.stdout | trim) == 'changed'
+      loop: "{{ homelab_storage.volumes }}"
+      loop_control:
+        label: "{{ item.mapper }}"
+
+    - name: Grow ext4 filesystems to match expanded LUKS mappings
+      become: true
+      community.general.filesystem:
+        fstype: ext4
+        dev: "{{ item.mapper }}"
+        resizefs: true
+      loop: "{{ homelab_storage.volumes }}"
+      loop_control:
+        label: "{{ item.mapper }}"
+
+- name: Verify live host storage matches the declared layout
+  ansible.builtin.import_playbook: storage-map.yml

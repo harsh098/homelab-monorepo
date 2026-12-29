@@ -4,7 +4,7 @@
   connection: local
   gather_facts: false
   vars:
-    homelab_storage_layout: current
+    homelab_storage_layout: podman
   vars_files:
     - storage/layouts.yml
   tasks:

@@ -16,7 +16,7 @@ This repository provisions a small, single-node Ubuntu K3s homelab. Ansible owns
 | --- | --- | --- |
 | `vg_mgmt` | `p2`, 100 GiB | Platform storage on encrypted `homelab_mgmt` (99 GiB). |
 | `vg_db` | `p1`, 16 GiB | Empty by default. Allocate storage only on explicit request for a database, test, or similar workload. |
-| `vg_vm` | `p3`, 40 GiB | General-purpose workloads. Trilium uses a dedicated 1 GiB encrypted LV; other workloads allocate independent volumes as needed. |
+| `vg_vm` | `p3`, 40 GiB | General-purpose workloads. Trilium uses a dedicated 5 GiB encrypted LV; other workloads allocate independent volumes as needed. |
 
 `/var/lib/homelab-mgmt/node` backs the `homelab-dir` libvirt pool via
 `/var/tmp/homelab-libvirt`. K3s has a 40 GiB root disk and a separate 32 GiB
@@ -53,11 +53,15 @@ It checks partition boundaries, PV membership, LVs, encrypted mappings, and
 bind mount sources, then reports capacity and free bytes per VG. It does not
 rename groups, edit GPT, mount devices, or start services.
 
-After switching to system Podman, pass `-e homelab_storage_layout=podman` (or
-`podman_vm_split` after splitting `vg_vm`). Selecting a profile that doesn't
-match the host reports drift; it does not apply the layout. If you choose a
-different partition size or grow a VG later, update the inventory before
-checking that layout again.
+The default profile is `podman`. Pass `-e homelab_storage_layout=podman_vm_split`
+after splitting `vg_vm` (or `current`/`vm_split` for legacy Docker mounts).
+Selecting a profile that doesn't match the host reports drift; it does not
+apply the layout. To declaratively grow an LV/LUKS/ext4 size defined in
+`ansible/storage/layouts.yml` (never shrinking), run:
+
+```bash
+ansible-playbook -i ansible/inventory.ini ansible/storage-apply.yml --ask-become-pass
+```
 
 Keep a secure off-device copy of `/etc/cryptsetup-keys.d/homelab_mgmt.key` and
 `/etc/cryptsetup-keys.d/homelab_trilium.key`, and do not move or delete the

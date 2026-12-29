@@ -15,7 +15,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 
-LIVE_DATA = Path('/var/lib/homelab/apps/trilium')
+LIVE_DATA = Path('/var/lib/homelab-trilium/data')
 OBJECT_PATTERN = re.compile(
     r'gs://[a-z0-9][a-z0-9._-]+/trilium/\d{4}/\d{2}/\d{2}/'
     r'\d{8}T\d{12}Z-[a-f0-9]{32}\.tar\.gz\Z'

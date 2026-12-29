@@ -16,14 +16,16 @@ This repository provisions a small, single-node Ubuntu K3s homelab. Ansible owns
 | --- | --- | --- |
 | `vg_mgmt` | `p2`, 100 GiB | Platform storage on encrypted `homelab_mgmt` (99 GiB). |
 | `vg_db` | `p1`, 16 GiB | Empty by default. Allocate storage only on explicit request for a database, test, or similar workload. |
-| `vg_vm` | `p3`, 40 GiB | Empty by default. General-purpose workloads allocate independent volumes as needed. |
+| `vg_vm` | `p3`, 40 GiB | General-purpose workloads. Trilium uses a dedicated 1 GiB encrypted LV; other workloads allocate independent volumes as needed. |
 
 `/var/lib/homelab-mgmt/node` backs the `homelab-dir` libvirt pool via
 `/var/tmp/homelab-libvirt`. K3s has a 40 GiB root disk and a separate 32 GiB
 sparse disk for local-path PVCs at `/var/lib/rancher/k3s/storage` in the
 guest. Keycloak's PostgreSQL is a platform workload and doesn't use
-`vg_db`. Docker, containerd, Trilium, AdGuard, and the current router,
-image, and stopped model stores also live on management storage.
+`vg_db`. Docker, containerd, AdGuard, the router images, and the stopped
+model store live on management storage. The VM image library stays on
+`vg_mgmt` as a platform asset. If Harbor is deployed later, give its registry
+data dedicated storage under `vg_mgmt`; Harbor isn't installed by this setup.
 
 For a new VM, provision a **new** disk sized for that workload. Use `vg_vm`
 for general-purpose allocations; don't attach a K3s disk to another guest.
@@ -1036,16 +1038,17 @@ into the child module without replacing the record.
 
    The playbook applies `07-apps` and `08-app-backups`, deploys Trilium with
    a 1 GiB container memory limit, and installs a daily GCS backup timer.
-   Trilium listens only on `127.0.0.1:8080`. Its data persists under
-   `/var/lib/homelab/apps/trilium`. A first run does **not** start the
+   Trilium listens only on `127.0.0.1:8080`. Its data persists at
+   `/var/lib/homelab-trilium/data` on `vg_vm/trilium`. A first run does **not** start the
    Cloudflare connector: open `http://127.0.0.1:8080` on the host and
    complete Trilium setup, including a password.
 
-   On this Docker-enabled host, local setup can start before the privileged
-   playbook: `docker compose -f apps/trilium/compose.yaml up -d trilium`.
-   This starts only Trilium, not cloudflared; ensure the host data directory
-   remains mode `0700`. Run the playbook later to install the connector token
-   and reconcile the system deployment before publishing.
+   For the existing host, move the prior data directory with
+   `ansible-playbook -i ansible/inventory.ini ansible/trilium-storage.yml`.
+   It stops only Trilium, verifies the database copy, and keeps a rollback
+   copy at `/var/lib/trilium-storage-backup` on the encrypted system SSD.
+   Back up `/etc/cryptsetup-keys.d/homelab_trilium.key` securely off-device.
+   Compose will not create a fallback data directory when the volume is absent.
 3. Only after setup, publish the service:
 
    ```bash

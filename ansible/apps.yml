@@ -248,6 +248,11 @@
     # Example: ansible-playbook -i ansible/inventory.ini ansible/apps.yml --tags trilium -e trilium_public_enabled=true
     trilium_public_enabled: false
   tasks:
+    - name: Require Trilium's encrypted volume before creating application data
+      ansible.builtin.command:
+        argv: [findmnt, -rn, -M, /var/lib/homelab-trilium, -S, /dev/mapper/homelab_trilium, -t, ext4]
+      changed_when: false
+
     - name: Apply apps layer with a scoped OpenBao token
       block:
         - name: Mint a temporary read-only OpenBao token
@@ -306,7 +311,7 @@
     - name: Create persistent Trilium data directory
       become: true
       ansible.builtin.file:
-        path: /var/lib/homelab/apps/trilium
+        path: /var/lib/homelab-trilium/data
         state: directory
         owner: "1000"
         group: "1000"

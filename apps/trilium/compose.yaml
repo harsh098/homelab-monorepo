@@ -6,7 +6,12 @@ services:
     ports:
       - "127.0.0.1:8080:8080"
     volumes:
-      - /var/lib/homelab/apps/trilium:/home/node/trilium-data:Z
+      - type: bind
+        source: /var/lib/homelab-trilium/data
+        target: /home/node/trilium-data
+        bind:
+          create_host_path: false
+          selinux: Z
     networks:
       - trilium_origin
 

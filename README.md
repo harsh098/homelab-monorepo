@@ -33,6 +33,31 @@ Use `vgs` for VG capacity and `sudo sfdisk --list-free
 /dev/disk/by-id/nvme-eui.6479a7abdac0063f` for unpartitioned capacity.
 The unused space is in three gaps, not one contiguous extent.
 
+### Check the current or proposed layout
+
+`ansible/storage/layouts.yml` records two expected layouts for the Corsair:
+
+- `current`: `p1` → `vg_db`, `p2` → `vg_mgmt`, `p3` → `vg_vm` (Trilium).
+- `vm_split`: `p1` and `p2` unchanged; `p3` → `vg_containers` (same Trilium LV);
+  a new 64 GiB `p4` → `vg_vm`, with no LVs yet.
+
+Run the read-only map on Bluefin as your normal user:
+
+```bash
+ansible-playbook -i ansible/inventory.ini ansible/storage-map.yml --check
+```
+
+It uses the disk's stable ID, UDisks2 LVM2 facts, and the live mount table.
+It checks partition boundaries, PV membership, LVs, encrypted mappings, and
+bind mount sources, then reports capacity and free bytes per VG. It does not
+rename groups, edit GPT, mount devices, or start services.
+
+After making the split yourself, verify it by adding
+`-e homelab_storage_layout=vm_split` to the command. Selecting that profile
+before the split reports drift; it does not apply the proposed layout.
+If you choose a different partition size or grow a VG later, update the
+inventory before checking that layout again.
+
 ### Migrating the old storage layout
 
 `ansible/storage.yml` is a one-time cutover from the compacted

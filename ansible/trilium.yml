@@ -1,0 +1,280 @@
+---
+- name: Deploy Trilium Notes on system Podman
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tags: trilium
+  vars:
+    apps_layer_dir: "{{ playbook_dir }}/../terraform/layers/07-apps"
+    trilium_compose_dir: /opt/homelab/apps/trilium
+    trilium_token_file: "{{ trilium_compose_dir }}/trilium-tunnel-token"
+    # Only opt in after initializing Trilium and setting its password via 127.0.0.1:8080.
+    # Example: ansible-playbook -i ansible/inventory.ini ansible/apps.yml --tags trilium -e trilium_public_enabled=true
+    trilium_public_enabled: false
+  tasks:
+    - name: Locate gcloud binary for backup credential retrieval and systemd unit
+      tags: [trilium, trilium_runtime]
+      ansible.builtin.command:
+        argv: [which, gcloud]
+      register: trilium_gcloud_binary
+      changed_when: false
+
+    - name: Apply apps layer with a scoped OpenBao token
+      block:
+        - name: Mint a temporary read-only OpenBao token
+          ansible.builtin.command:
+            argv:
+              - python3
+              - "{{ playbook_dir }}/../tools/mint-trilium-vault-token.py"
+          register: trilium_vault_token
+          changed_when: false
+          no_log: true
+
+        - name: Initialize apps layer
+          ansible.builtin.command:
+            argv: [tofu, init, -input=false]
+            chdir: "{{ apps_layer_dir }}"
+          no_log: true
+
+        - name: Apply apps layer
+          ansible.builtin.command:
+            argv:
+              - tofu
+              - apply
+              - -auto-approve
+              - -input=false
+              - "-var=vault_token_file={{ trilium_vault_token.stdout }}"
+            chdir: "{{ apps_layer_dir }}"
+          no_log: true
+      always:
+        - name: Remove temporary OpenBao token file
+          ansible.builtin.file:
+            path: "{{ trilium_vault_token.stdout }}"
+            state: absent
+          when: trilium_vault_token.stdout is defined and trilium_vault_token.stdout | length > 0
+          no_log: true
+
+    - name: Retrieve the Trilium tunnel token
+      ansible.builtin.command:
+        argv: [tofu, output, -raw, trilium_tunnel_token]
+        chdir: "{{ apps_layer_dir }}"
+      register: trilium_tunnel_token
+      changed_when: false
+      no_log: true
+
+    - name: Create root-only Trilium configuration directory
+      become: true
+      ansible.builtin.file:
+        path: "{{ trilium_compose_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
+
+    - name: Install root-only tunnel token
+      become: true
+      ansible.builtin.copy:
+        content: "{{ trilium_tunnel_token.stdout }}"
+        dest: "{{ trilium_token_file }}"
+        owner: "65532"
+        group: "65532"
+        mode: "0400"
+      register: trilium_token_install
+      no_log: true
+
+    - name: Initialize app backup infrastructure
+      ansible.builtin.command:
+        argv: [tofu, init, -input=false]
+        chdir: "{{ playbook_dir }}/../terraform/layers/08-app-backups"
+      no_log: true
+
+    - name: Apply app backup infrastructure
+      ansible.builtin.command:
+        argv: [tofu, apply, -auto-approve, -input=false]
+        chdir: "{{ playbook_dir }}/../terraform/layers/08-app-backups"
+      no_log: true
+
+    - name: Retrieve Trilium GCS backup credential from Secret Manager
+      ansible.builtin.command:
+        argv:
+          - "{{ trilium_gcloud_binary.stdout }}"
+          - secrets
+          - versions
+          - access
+          - latest
+          - --secret=trilium-backup-gcs
+          - --project=hmx-homelab-prod
+      register: trilium_backup_credential
+      changed_when: false
+      no_log: true
+
+    - name: Create root-only homelab credential directory
+      become: true
+      ansible.builtin.file:
+        path: /etc/homelab
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
+
+    - name: Install root-only Trilium GCS backup credential
+      become: true
+      ansible.builtin.copy:
+        content: "{{ trilium_backup_credential.stdout }}"
+        dest: /etc/homelab/trilium-backup-gcs.json
+        owner: root
+        group: root
+        mode: "0400"
+      no_log: true
+
+    - name: Require encrypted Trilium and Podman filesystems
+      tags: [trilium, trilium_runtime]
+      ansible.builtin.command:
+        argv: [findmnt, -rn, -M, "{{ item.path }}", -S, "{{ item.source }}", -t, ext4]
+      changed_when: false
+      loop:
+        - {path: /var/lib/homelab-trilium, source: /dev/mapper/homelab_trilium}
+        - {path: /var/lib/containers/storage, source: "/dev/mapper/homelab_mgmt[/podman]"}
+
+    - name: Refuse to clash with running legacy Docker Trilium containers
+      tags: [trilium, trilium_runtime]
+      become: true
+      ansible.builtin.shell: |
+        if [ -S /var/run/docker.sock ] && command -v docker >/dev/null 2>&1; then
+          docker ps --quiet --filter 'name=^/trilium-(trilium|cloudflared)-1$'
+        fi
+      register: legacy_trilium
+      changed_when: false
+      failed_when: legacy_trilium.rc != 0 or (legacy_trilium.stdout | trim | length) > 0
+
+    - name: Enable and start system Podman API socket for Cockpit
+      tags: [trilium, trilium_runtime]
+      become: true
+      ansible.builtin.systemd_service:
+        name: podman.socket
+        enabled: true
+        state: started
+
+    - name: Ensure Trilium data, backup libexec, and Quadlet directories exist
+      tags: [trilium, trilium_runtime]
+      become: true
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        state: directory
+        owner: "{{ item.owner }}"
+        group: "{{ item.group }}"
+        mode: "{{ item.mode }}"
+      loop:
+        - {path: /var/lib/homelab-trilium/data, owner: "1000", group: "1000", mode: "0700"}
+        - {path: /etc/containers/systemd, owner: root, group: root, mode: "0755"}
+        - {path: /usr/local/libexec/homelab, owner: root, group: root, mode: "0755"}
+
+    - name: Install Trilium Quadlet network and container units
+      tags: [trilium, trilium_runtime]
+      become: true
+      ansible.builtin.copy:
+        src: "systemd/{{ item }}"
+        dest: "/etc/containers/systemd/{{ item }}"
+        owner: root
+        group: root
+        mode: "0644"
+      loop:
+        - trilium-origin.network
+        - trilium.container
+      register: trilium_core_quadlets
+
+    - name: Check whether the public Cloudflare tunnel unit is already installed
+      tags: [trilium, trilium_runtime]
+      become: true
+      ansible.builtin.stat:
+        path: /etc/containers/systemd/trilium-cloudflared.container
+      register: trilium_tunnel_quadlet_stat
+
+    - name: Require tunnel token before enabling the public connector
+      tags: [trilium, trilium_runtime]
+      become: true
+      ansible.builtin.stat:
+        path: "{{ trilium_token_file }}"
+      register: trilium_token_stat
+      when: (trilium_public_enabled | bool) or trilium_tunnel_quadlet_stat.stat.exists
+      failed_when: not trilium_token_stat.stat.exists
+
+    - name: Install Trilium public Cloudflare tunnel Quadlet
+      tags: [trilium, trilium_runtime]
+      become: true
+      ansible.builtin.copy:
+        src: systemd/trilium-cloudflared.container
+        dest: /etc/containers/systemd/trilium-cloudflared.container
+        owner: root
+        group: root
+        mode: "0644"
+      when: (trilium_public_enabled | bool) or trilium_tunnel_quadlet_stat.stat.exists
+      register: trilium_tunnel_quadlet
+
+    - name: Start or restart Trilium on system Podman
+      tags: [trilium, trilium_runtime]
+      become: true
+      ansible.builtin.systemd_service:
+        name: trilium.service
+        daemon_reload: "{{ trilium_core_quadlets.changed or (trilium_tunnel_quadlet.changed | default(false)) }}"
+        state: "{{ 'restarted' if trilium_core_quadlets.changed else 'started' }}"
+
+    - name: Start or restart the public Trilium tunnel when enabled
+      tags: [trilium, trilium_runtime]
+      become: true
+      ansible.builtin.systemd_service:
+        name: trilium-cloudflared.service
+        state: "{{ 'restarted' if ((trilium_tunnel_quadlet.changed | default(false)) or (trilium_token_install.changed | default(false))) else 'started' }}"
+      when: (trilium_public_enabled | bool) or trilium_tunnel_quadlet_stat.stat.exists
+
+    - name: Install Trilium backup program
+      tags: [trilium, trilium_runtime]
+      become: true
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../tools/backup-trilium.py"
+        dest: /usr/local/libexec/homelab/backup-trilium.py
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Install Trilium backup service
+      tags: [trilium, trilium_runtime]
+      become: true
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/systemd/trilium-backup.service.j2"
+        dest: /etc/systemd/system/trilium-backup.service
+        owner: root
+        group: root
+        mode: "0644"
+      register: trilium_backup_unit
+
+    - name: Install Trilium backup timer
+      tags: [trilium, trilium_runtime]
+      become: true
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/systemd/trilium-backup.timer"
+        dest: /etc/systemd/system/trilium-backup.timer
+        owner: root
+        group: root
+        mode: "0644"
+      register: trilium_backup_timer
+
+    - name: Enable the daily Trilium backup timer
+      tags: [trilium, trilium_runtime]
+      become: true
+      ansible.builtin.systemd_service:
+        name: trilium-backup.timer
+        daemon_reload: "{{ trilium_backup_unit.changed or trilium_backup_timer.changed }}"
+        enabled: true
+        state: started
+
+    - name: Verify Trilium health endpoint on loopback
+      tags: [trilium, trilium_runtime]
+      ansible.builtin.uri:
+        url: http://127.0.0.1:8080/api/health-check
+        status_code: 200
+        use_proxy: false
+      register: trilium_health
+      until: trilium_health.status == 200
+      retries: 30
+      delay: 2

@@ -1,0 +1,23 @@
+[Unit]
+Description=Cloudflare Tunnel for Trilium
+After=trilium.service
+Requires=trilium.service
+RequiresMountsFor=/var/lib/homelab-mgmt /var/lib/containers/storage /opt/homelab/apps/trilium/trilium-tunnel-token
+AssertPathIsMountPoint=/var/lib/containers/storage
+
+[Container]
+ContainerName=trilium-cloudflared-1
+Image=docker.io/cloudflare/cloudflared:2026.10.3@sha256:faa8e0a1475f137c910be6025f43c8e4092fdd35461b31e19fd1390657a1ff39
+Network=trilium-origin.network
+User=65532:65532
+DropCapability=ALL
+NoNewPrivileges=true
+ReadOnly=true
+Exec=tunnel --no-autoupdate run --token-file /run/secrets/trilium-tunnel-token
+Volume=/opt/homelab/apps/trilium/trilium-tunnel-token:/run/secrets/trilium-tunnel-token:ro,Z
+
+[Service]
+Restart=unless-stopped
+
+[Install]
+WantedBy=multi-user.target

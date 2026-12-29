@@ -1,235 +1,168 @@
 #!/usr/bin/env bash
-# Run as the owner of the stopped services, not root. Never open the desktop store.
+# Run as root (e.g. via model-storage.yml) to copy the stopped Ollama/Whisper
+# images and volumes from the isolated rootless store into standard system
+# Podman (/var/lib/containers/storage) so Cockpit System view sees them.
 set -euo pipefail
+export LC_ALL=C
 umask 077
-old_mount=/var/lib/homelab-vm
-mount=/var/lib/homelab-mgmt
-old_base=$old_mount/models
-base=$mount/models
-runtime=${XDG_RUNTIME_DIR:?run from a rootless login session}/homelab-mgmt-models
-graph=$base/storage
-marker=$base/.migrated
-containers=(assistant-ollama-1 whisper-whisper-1)
+
+old_base=/var/lib/homelab-mgmt/models
+sys_graph=/var/lib/containers/storage
+marker=$old_base/.podman-system-migrated
+ollama_image='docker.io/ollama/ollama@sha256:5e5802d3c018ecdee7c7dff32a7e3b10ca9a2c4b3a461392cff97c313c2af0fc'
+whisper_image='localhost/homelab-whisper:1.9.5-large-v3-turbo-openvino-2026.3.0'
 volumes=(assistant_models whisper_encoder-cache ollama_webui-data)
 
-die() { echo "Model storage: $*" >&2; exit 1; }
-check_mount() {
-    [[ $(findmnt -nro FSTYPE,FSROOT -M "$1" -S "/dev/mapper/homelab_$2") == 'ext4 /' ]] ||
-        die "expected /dev/mapper/homelab_$2 mounted as ext4 at $1"
-}
-model_podman() {
-    local config=$1
-    shift
-    CONTAINERS_STORAGE_CONF=$config/storage.conf CONTAINERS_CONF_OVERRIDE=$config/containers.conf \
+die() { printf 'Model storage: %s\n' "$*" >&2; exit 1; }
+
+[[ $EUID == 0 ]] || die 'run as root'
+[[ $(findmnt -nro FSTYPE,FSROOT -M /var/lib/homelab-mgmt -S /dev/mapper/homelab_mgmt) == 'ext4 /' ]] ||
+    die 'expected /dev/mapper/homelab_mgmt mounted as ext4 at /var/lib/homelab-mgmt'
+[[ $(findmnt -nro FSTYPE,FSROOT -M "$sys_graph" -S '/dev/mapper/homelab_mgmt[/podman]') == 'ext4 /podman' ]] ||
+    die "expected /dev/mapper/homelab_mgmt[/podman] mounted as ext4 at $sys_graph"
+
+sys_podman() {
+    env -u CONTAINERS_STORAGE_CONF -u CONTAINERS_CONF_OVERRIDE -u STORAGE_DRIVER -u STORAGE_OPTS \
+        -u CONTAINER_HOST -u CONTAINER_CONNECTION \
         podman --remote=false "$@"
 }
-old() { model_podman "$old_base" "$@"; }
-new() { model_podman "$base" "$@"; }
-store_format='{{.Store.GraphDriverName}} {{.Store.GraphRoot}} {{.Store.RunRoot}} {{.Store.VolumePath}}'
-image_format='{{.Id}} {{.Digest}} {{json .RepoTags}} {{json .RepoDigests}}'
-volume_format='{{.Driver}} {{.Mountpoint}} {{json .Options}}'
-volume_path() {
-    local podman=$1 root=$2 name=$3 path info
-    path=$root/volumes/$name/_data
-    info=$("$podman" volume inspect -f "$volume_format" "$name")
-    [[ $info == "local $path null" || $info == "local $path {}" ]] ||
-        die "unexpected configuration for $name in $root: $info"
-    [[ -d $path && $(realpath -e "$path") == "$path" &&
-        $(findmnt -nro TARGET -T "$path") == "${root%/models/storage}" ]] ||
-        die "missing or redirected volume: $path"
-    printf '%s\n' "$path"
-}
 
-[[ $EUID != 0 && $XDG_RUNTIME_DIR == "/run/user/$UID" && -O $XDG_RUNTIME_DIR ]] ||
-    die 'run from the rootless login session that owns both stores'
-check_mount "$mount" mgmt
-[[ -d $base && -O $base && ! -L $base && $(findmnt -nro TARGET -T "$base") == "$mount" ]] ||
-    die "expected the user-owned model directory on $mount"
-[[ ! -L $base/migrate.lock ]] || die 'unexpected migration lock symlink'
-exec 9>"$base/migrate.lock"
-flock -n 9 || die 'migration already running'
-unset STORAGE_DRIVER STORAGE_OPTS
-
-put_config() {
-    local dest=$1 text=$2 tmp
-    if [[ -e $dest || -L $dest ]]; then
-        [[ -f $dest && ! -L $dest ]] && cmp -s "$dest" <<< "$text" ||
-            die "unexpected content at $dest"
-    else
-        tmp=$(mktemp "$base/.config.XXXXXXXX")
-        printf '%s\n' "$text" > "$tmp"
-        mv -T -- "$tmp" "$dest"
-    fi
-}
-
-check_config() {
-    local dir=$1 run=$2 conf
-    for conf in storage.conf containers.conf; do
-        [[ -f $dir/$conf && ! -L $dir/$conf ]] || die "missing or redirected config: $dir/$conf"
-    done
-    grep -Fxq "graphroot = \"$dir/storage\"" "$dir/storage.conf" &&
-        grep -Fxq "runroot = \"$run/storage\"" "$dir/storage.conf" &&
-        grep -Fxq "tmp_dir = \"$run/tmp\"" "$dir/containers.conf" ||
-        die "unexpected storage or runtime paths in $dir"
-    [[ ! -L $dir/storage && ! -L $run && ! -L $run/storage && ! -L $run/tmp ]] ||
-        die "redirected graphroot or runtime for $dir"
-    [[ ! -e $dir/storage || $(findmnt -nro TARGET -T "$dir/storage") == "${dir%/models}" ]] ||
-        die "graphroot is not on the expected filesystem for $dir"
-}
-
-verify_store() {
-    local actual
-    check_config "$base" "$runtime"
-    actual=$(new info --format "$store_format")
-    [[ $actual == "overlay $graph $runtime/storage $graph/volumes" ]] ||
-        die "unexpected destination store: $actual"
-}
+[[ $(sys_podman info --format '{{.Store.GraphRoot}}') == "$sys_graph" ]] ||
+    die "unexpected system Podman graphroot"
 
 if [[ -e $marker || -L $marker ]]; then
     [[ -f $marker && ! -L $marker ]] || die "unexpected marker at $marker"
-    verify_store
     count=0
     while read -r image id; do
-        [[ -n $image && $id =~ ^(sha256:)?[0-9a-f]{64}$ ]] || die "invalid record in $marker"
-        [[ $(new image inspect --format '{{.Id}}' "$image") == "${id#sha256:}" ]] ||
-            die "image differs from migration record: $image"
+        [[ -n $image && $id =~ ^[0-9a-f]{64}$ ]] || die "invalid record in $marker"
+        [[ $(sys_podman image inspect --format '{{.Id}}' "$image") == "$id" ]] ||
+            die "system image differs from migration record: $image"
         count=$((count + 1))
     done < "$marker"
-    [[ $count == "${#containers[@]}" ]] || die "incomplete migration record at $marker"
-    for volume in "${volumes[@]}"; do volume_path new "$graph" "$volume" >/dev/null; done
-    echo 'Model store already migrated'
+    [[ $count == 2 ]] || die "incomplete migration record at $marker"
+    for vol in "${volumes[@]}"; do
+        mp=$(sys_podman volume inspect --format '{{.Mountpoint}}' "$vol")
+        [[ $mp == "$sys_graph/volumes/$vol/_data" && -d $mp ]] ||
+            die "missing or unexpected system volume $vol: $mp"
+    done
+    echo 'System Podman model store already migrated'
     exit 0
 fi
 
-check_mount "$old_mount" vm
-[[ -d $old_base && -O $old_base && ! -L $old_base && $(findmnt -nro TARGET -T "$old_base") == "$old_mount" ]] ||
-    die "expected the migrated source at $old_base"
-old_graph=$old_base/storage
-old_runtime=$XDG_RUNTIME_DIR/homelab-models
-[[ -d $old_graph && ! -L $old_graph && $(findmnt -nro TARGET -T "$old_graph") == "$old_mount" ]] ||
-    die "missing or redirected source graphroot: $old_graph"
-check_config "$old_base" "$old_runtime"
-actual=$(old info --format "$store_format")
-[[ $actual == "overlay $old_graph $old_runtime/storage $old_graph/volumes" ]] ||
-    die "unexpected source store: $actual"
-running=$(old ps --quiet)
-[[ -z $running ]] || die 'the source model store must stay stopped'
+[[ -d $old_base && ! -L $old_base && -f $old_base/.migrated ]] ||
+    die "expected completed rootless store at $old_base"
+uid=$(stat -c '%u' "$old_base")
+owner=$(id -nu "$uid")
+[[ $uid != 0 ]] || die "expected non-root owner on $old_base"
+runtime_dir=/run/user/$uid
+[[ -d $runtime_dir && $(stat -c '%u' "$runtime_dir") == "$uid" ]] ||
+    die "expected active user runtime dir at $runtime_dir for $owner"
 
-stage=$(mktemp -d "$base/.migrate.XXXXXXXX")
-trap 'rm -rf -- "$stage"' EXIT
-repo=$(realpath -e -- "$(dirname -- "${BASH_SOURCE[0]}")/../..")
-for container in "${containers[@]}"; do
-    row=$(old container inspect --format '{{.State.Status}} {{.Image}}' "$container")
-    read -r status id <<< "$row"
-    [[ $status == exited || $status == created || $status == configured || $status == stopped ]] ||
+exec 9>"$old_base/system-migrate.lock"
+flock -n 9 || die 'model migration already running'
+
+old_podman() {
+    runuser -u "$owner" -- env \
+        XDG_RUNTIME_DIR="$runtime_dir" \
+        CONTAINERS_STORAGE_CONF="$old_base/storage.conf" \
+        CONTAINERS_CONF_OVERRIDE="$old_base/containers.conf" \
+        CONTAINER_HOST= CONTAINER_CONNECTION= \
+        podman --remote=false "$@"
+}
+
+[[ -z $(old_podman ps --quiet) ]] || die 'stop source model containers before migrating'
+for container in assistant-ollama-1 whisper-whisper-1; do
+    status=$(old_podman container inspect --format '{{.State.Status}}' "$container")
+    [[ $status == created || $status == exited || $status == stopped ]] ||
         die "source container must be stopped: $container ($status)"
-    # Verify the exact ref compose will use, not a tag inferred from image inspect.
-    image=$(awk '$1 == "image:" { print $2 }' "$repo/apps/${container%%-*}/compose.yaml")
-    [[ -n $image && $image != *[[:space:]]* ]] || die "expected one compose image for $container"
-    [[ $id =~ ^(sha256:)?[0-9a-f]{64}$ && $(old image inspect --format '{{.Id}}' "$image") == "${id#sha256:}" ]] ||
-        die "source reference does not resolve to the container image: $image"
-    printf '%s %s\n' "$image" "${id#sha256:}" >> "$stage/verified"
-done
-for volume in "${volumes[@]}"; do volume_path old "$old_graph" "$volume" >/dev/null; done
-
-# Reuse the source's overlay options, replacing only the model store paths.
-for config in storage.conf containers.conf; do
-    text=$(<"$old_base/$config")
-    text=${text//"$old_base"/"$base"}
-    text=${text//"$old_runtime"/"$runtime"}
-    put_config "$base/$config" "$text"
-done
-verify_store
-existing=$(new ps --all --quiet)
-[[ -z $existing ]] || die 'destination containers were created before model migration completed'
-
-# Recompressing exported layers can change the manifest of a digest-pinned
-# image. Keep the native overlay image records, manifests, and parent layers
-# verbatim; never import application containers, libpod DB, or runroot.
-python3 - "$old_graph" "$stage" <<'PY'
-import json
-import os
-import re
-import sys
-from pathlib import Path
-
-source, stage = map(Path, sys.argv[1:])
-image_ids = {row.split()[1] for row in (stage / "verified").read_text().splitlines()}
-images = [
-    image for image in json.loads((source / "overlay-images/images.json").read_text())
-    if image["id"] in image_ids
-]
-if {image["id"] for image in images} != image_ids:
-    raise SystemExit("Model storage: missing native image records")
-
-layers = {layer["id"]: layer for layer in json.loads((source / "overlay-layers/layers.json").read_text())}
-selected = {}
-for image in images:
-    for top in [image["layer"], *image.get("mapped-layers", [])]:
-        while top and top not in selected:
-            if not re.fullmatch(r"[0-9a-f]{64}", top) or top not in layers:
-                raise SystemExit(f"Model storage: missing or invalid native image layer {top}")
-            layer = layers[top]
-            selected[top] = layer
-            top = layer.get("parent")
-
-paths = [f"overlay-images/{image}/" for image in sorted(image_ids)]
-for layer in selected:
-    link = (source / "overlay" / layer / "link").read_text().strip()
-    if not re.fullmatch(r"[A-Z2-7]{26}", link) or os.readlink(source / "overlay/l" / link) != f"../{layer}/diff":
-        raise SystemExit(f"Model storage: invalid overlay link for layer {layer}")
-    paths.extend((f"overlay/{layer}/", f"overlay/l/{link}"))
-    for entry in (f"overlay-layers/{layer}/", f"overlay-layers/{layer}.tar-split.gz"):
-        if (source / entry).exists():
-            paths.append(entry)
-
-(stage / "paths").write_bytes(b"".join(os.fsencode(path) + b"\0" for path in paths))
-(stage / "images.json").write_text(json.dumps(images))
-(stage / "layers.json").write_text(json.dumps(list(selected.values())))
-PY
-
-for index in layers images; do
-    dest=$graph/overlay-$index/$index.json
-    # A fresh store has no index or an empty one. Do not overwrite other images.
-    [[ ! -L $dest ]] || die "redirected index at $dest"
-    if [[ -e $dest ]]; then
-        jq -es --slurpfile expected "$stage/$index.json" '. == [] or . == [[]] or . == $expected' "$dest" >/dev/null ||
-            die "unexpected existing index at $dest"
-    fi
 done
 
-# Podman creates this driver marker for each store. Its bytes, not its mtime, must agree.
-driver_marker=overlay/.has-mount-program
-if [[ -e $old_graph/$driver_marker || -e $graph/$driver_marker ]]; then
-    cmp -s "$old_graph/$driver_marker" "$graph/$driver_marker" ||
-        die 'overlay mount-program settings differ between model stores'
+ollama_id=$(old_podman image inspect --format '{{.Id}}' "$ollama_image")
+whisper_id=$(old_podman image inspect --format '{{.Id}}' "$whisper_image")
+[[ $ollama_id =~ ^[0-9a-f]{64}$ && $whisper_id =~ ^[0-9a-f]{64}$ ]] ||
+    die 'failed to read pinned source image IDs'
+
+if ! sys_podman image exists "$ollama_image"; then
+    sys_podman pull "$ollama_image"
 fi
+[[ $(sys_podman image inspect --format '{{.Id}}' "$ollama_image") == "$ollama_id" ]] ||
+    die "system Ollama image ID mismatch for $ollama_image"
 
-# Keep overlay xattrs and ACLs; new files inherit the destination SELinux label.
-copy=(rsync -aHAXSx --numeric-ids --filter='-x security.selinux')
-image_paths=(-r --from0 --no-implied-dirs --files-from="$stage/paths")
-new unshare "${copy[@]}" --ignore-existing "${image_paths[@]}" "$old_graph/" "$graph/"
-delta=$(new unshare "${copy[@]}" -nci --delete "${image_paths[@]}" "$old_graph/" "$graph/")
-[[ -z $delta ]] || die "image files differ: $delta"
-for index in layers images; do
-    mv -T -- "$stage/$index.json" "$graph/overlay-$index/$index.json"
+if ! sys_podman image exists "$whisper_image"; then
+    old_podman save "$whisper_image" | sys_podman load
+fi
+[[ $(sys_podman image inspect --format '{{.Id}}' "$whisper_image") == "$whisper_id" ]] ||
+    die "system Whisper image ID mismatch for $whisper_image"
+
+stage=$(mktemp -d "$old_base/.sys-migrate.XXXXXXXX")
+trap 'rm -rf -- "$stage"' EXIT
+
+for vol in "${volumes[@]}"; do
+    src=$(old_podman volume inspect --format '{{.Mountpoint}}' "$vol")
+    [[ $src == "$old_base/storage/volumes/$vol/_data" && -d $src ]] ||
+        die "unexpected source volume path for $vol: $src"
+    sys_podman volume create --ignore "$vol" >/dev/null
+    dst=$(sys_podman volume inspect --format '{{.Mountpoint}}' "$vol")
+    [[ $dst == "$sys_graph/volumes/$vol/_data" && -d $dst ]] ||
+        die "unexpected system volume path for $vol: $dst"
+    if [[ -z $(ls -A "$dst") ]]; then
+        old_podman unshare tar -C "$src" -cpf - . | tar -C "$dst" --numeric-owner -xpf -
+        restorecon -R "$dst"
+    fi
+    old_podman unshare python3 - "$src" > "$stage/$vol.src" <<'PY'
+import hashlib, os, stat, sys
+root = sys.argv[1]
+for base, dirs, files in os.walk(root):
+    dirs.sort()
+    files.sort()
+    rel_base = os.path.relpath(base, root)
+    for d in dirs:
+        p = os.path.join(base, d)
+        st = os.lstat(p)
+        print(f"D {os.path.join(rel_base, d)} {stat.S_IMODE(st.st_mode):o} {st.st_uid}:{st.st_gid}")
+    for f in files:
+        p = os.path.join(base, f)
+        st = os.lstat(p)
+        if stat.S_ISLNK(st.st_mode):
+            digest = os.readlink(p)
+        else:
+            h = hashlib.sha256()
+            with open(p, 'rb') as fh:
+                for chunk in iter(lambda: fh.read(1 << 20), b''):
+                    h.update(chunk)
+            digest = h.hexdigest()
+        print(f"F {os.path.join(rel_base, f)} {stat.S_IMODE(st.st_mode):o} {st.st_uid}:{st.st_gid} {st.st_size} {digest}")
+PY
+    python3 - "$dst" > "$stage/$vol.dst" <<'PY'
+import hashlib, os, stat, sys
+root = sys.argv[1]
+for base, dirs, files in os.walk(root):
+    dirs.sort()
+    files.sort()
+    rel_base = os.path.relpath(base, root)
+    for d in dirs:
+        p = os.path.join(base, d)
+        st = os.lstat(p)
+        print(f"D {os.path.join(rel_base, d)} {stat.S_IMODE(st.st_mode):o} {st.st_uid}:{st.st_gid}")
+    for f in files:
+        p = os.path.join(base, f)
+        st = os.lstat(p)
+        if stat.S_ISLNK(st.st_mode):
+            digest = os.readlink(p)
+        else:
+            h = hashlib.sha256()
+            with open(p, 'rb') as fh:
+                for chunk in iter(lambda: fh.read(1 << 20), b''):
+                    h.update(chunk)
+            digest = h.hexdigest()
+        print(f"F {os.path.join(rel_base, f)} {stat.S_IMODE(st.st_mode):o} {st.st_uid}:{st.st_gid} {st.st_size} {digest}")
+PY
+    cmp -s "$stage/$vol.src" "$stage/$vol.dst" ||
+        die "copied volume $vol differs from source"
 done
-while read -r image id; do
-    expected=$(old image inspect --format "$image_format" "$image")
-    actual=$(new image inspect --format "$image_format" "$image")
-    [[ $actual == "$expected" && ${actual%% *} == "$id" ]] || die "image identity differs: $image"
-done < "$stage/verified"
-for volume in "${volumes[@]}"; do
-    source=$(volume_path old "$old_graph" "$volume")
-    new volume create --ignore "$volume"
-    dest=$(volume_path new "$graph" "$volume")
-    new unshare "${copy[@]}" --ignore-existing "$source/" "$dest/"
-    delta=$(new unshare "${copy[@]}" -nci --delete "$source/" "$dest/")
-    [[ -z $delta ]] || die "volume $volume differs: $delta"
-done
-running=$(old ps --quiet)
-[[ -z $running ]] || die 'source services started during the migration'
-sync -f "$base"
-mv -T -- "$stage/verified" "$marker"
-sync -f "$base"
-echo 'Model images and named volumes migrated and verified; no containers started'
+
+printf '%s %s\n%s %s\n' "$ollama_image" "$ollama_id" "$whisper_image" "$whisper_id" > "$stage/marker"
+sync -f "$sys_graph"
+mv -T -- "$stage/marker" "$marker"
+sync -f "$old_base"
+echo 'Migrated model images and volumes to system Podman'

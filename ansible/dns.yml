@@ -1,0 +1,128 @@
+---
+- name: Reconcile AdGuard Home DNS on system Podman
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tags: dns
+  vars:
+    dns_dir: "{{ playbook_dir }}/../terraform/layers/02-dns"
+    dns_host_lan_ip: "192.168.1.4"
+    dns_k8s_ingress_ip: "192.168.10.220"
+    dns_domain: "platform.home.arpa"
+    adguard_quadlet: /etc/containers/systemd/adguardhome.container
+  tasks:
+    - name: Initialize the DNS layer
+      ansible.builtin.command:
+        argv: [tofu, init, -input=false]
+        chdir: "{{ dns_dir }}"
+
+    - name: Reconcile the AdGuard seed configuration
+      ansible.builtin.command:
+        argv:
+          - tofu
+          - apply
+          - -auto-approve
+          - -input=false
+          - "-var=host_lan_ip={{ dns_host_lan_ip }}"
+          - "-var=k8s_ingress_ip={{ dns_k8s_ingress_ip }}"
+          - "-var=dns_domain={{ dns_domain }}"
+        chdir: "{{ dns_dir }}"
+      register: adguard_apply
+
+    - name: Read rendered AdGuard runtime configuration from OpenTofu
+      ansible.builtin.command:
+        argv: [tofu, output, -json, adguard_runtime]
+        chdir: "{{ dns_dir }}"
+      register: adguard_runtime_raw
+      changed_when: false
+
+    - name: Parse AdGuard runtime attributes
+      ansible.builtin.set_fact:
+        adguard_runtime: "{{ adguard_runtime_raw.stdout | from_json }}"
+        adguard_image: "{{ (adguard_runtime_raw.stdout | from_json).image }}"
+        adguard_host_lan_ip: "{{ (adguard_runtime_raw.stdout | from_json).host_lan_ip }}"
+        adguard_managed_dir: "{{ (adguard_runtime_raw.stdout | from_json).managed_data_dir }}"
+        adguard_config_file: "{{ (adguard_runtime_raw.stdout | from_json).config_file }}"
+        adguard_config_dir: "{{ (adguard_runtime_raw.stdout | from_json).config_dir }}"
+        adguard_work_dir: "{{ (adguard_runtime_raw.stdout | from_json).work_dir }}"
+
+    - name: Require encrypted management storage for Podman and AdGuard data
+      ansible.builtin.command:
+        argv: [findmnt, -rn, -M, "{{ item.path }}", -S, "{{ item.source }}", -t, ext4]
+      changed_when: false
+      loop:
+        - {path: /var/lib/homelab-mgmt, source: /dev/mapper/homelab_mgmt}
+        - {path: /var/lib/containers/storage, source: "/dev/mapper/homelab_mgmt[/podman]"}
+        - {path: "{{ adguard_managed_dir }}", source: "/dev/mapper/homelab_mgmt[/adguard-managed]"}
+
+    - name: Refuse to clash with a running legacy Docker adguardhome container
+      become: true
+      ansible.builtin.shell: |
+        if [ -S /var/run/docker.sock ] && command -v docker >/dev/null 2>&1; then
+          docker ps --quiet --filter 'name=^/adguardhome$'
+        fi
+      register: legacy_adguard
+      changed_when: false
+      failed_when: legacy_adguard.rc != 0 or (legacy_adguard.stdout | trim | length) > 0
+
+    - name: Enable and start system Podman API socket for Cockpit
+      become: true
+      ansible.builtin.systemd_service:
+        name: podman.socket
+        enabled: true
+        state: started
+
+    - name: Ensure AdGuard data and Quadlet directories exist
+      become: true
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        state: directory
+        mode: "{{ item.mode }}"
+      loop:
+        - {path: /etc/containers/systemd, mode: "0755"}
+        - {path: "{{ adguard_config_dir }}", mode: "0755"}
+        - {path: "{{ adguard_work_dir }}", mode: "0755"}
+
+    - name: Install the AdGuard Home Podman Quadlet
+      become: true
+      ansible.builtin.template:
+        src: systemd/adguardhome.container.j2
+        dest: "{{ adguard_quadlet }}"
+        owner: root
+        group: root
+        mode: "0644"
+      register: adguard_quadlet_unit
+
+    - name: Inspect current adguardhome.service state
+      become: true
+      ansible.builtin.systemd_service:
+        name: adguardhome.service
+        daemon_reload: "{{ adguard_quadlet_unit.changed }}"
+      register: adguard_service_state
+
+    - name: Start or restart AdGuard Home when the unit or seed changed
+      become: true
+      vars:
+        adguard_seed_changed: "{{ 'No changes' not in adguard_apply.stdout and '0 added, 0 changed' not in adguard_apply.stdout }}"
+      ansible.builtin.systemd_service:
+        name: adguardhome.service
+        state: "{{ 'restarted' if (adguard_quadlet_unit.changed or (adguard_seed_changed | bool)) else 'started' }}"
+      when: adguard_quadlet_unit.changed or adguard_service_state.status.ActiveState != 'active' or (adguard_seed_changed | bool)
+    - name: Verify AdGuard answers DNS on the host LAN IP
+      ansible.builtin.command:
+        argv: [dig, +short, +tries=2, +time=2, "@{{ adguard_host_lan_ip }}", "keycloak.{{ dns_domain }}"]
+      register: adguard_dns_probe
+      changed_when: false
+      until: adguard_dns_probe.rc == 0 and (adguard_dns_probe.stdout | trim) == dns_k8s_ingress_ip
+      retries: 15
+      delay: 2
+
+    - name: Verify AdGuard web UI responds on loopback
+      ansible.builtin.uri:
+        url: http://127.0.0.1:80/
+        status_code: 200
+        use_proxy: false
+      register: adguard_http_probe
+      until: adguard_http_probe.status == 200
+      retries: 15
+      delay: 2

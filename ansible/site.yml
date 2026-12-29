@@ -270,26 +270,29 @@
       retries: 60
       delay: 10
 
-    - name: Initialize the DNS layer
-      ansible.builtin.command:
-        argv:
-          - tofu
-          - init
-          - -input=false
-        chdir: "{{ dns_dir }}"
+- name: Reconcile AdGuard DNS on system Podman
+  ansible.builtin.import_playbook: dns.yml
 
-    - name: Reconcile AdGuard DNS
-      ansible.builtin.command:
-        argv:
-          - tofu
-          - apply
-          - -auto-approve
-          - -input=false
-          - "-var=host_lan_ip={{ dns_host_lan_ip }}"
-          - "-var=k8s_ingress_ip={{ dns_k8s_ingress_ip }}"
-          - "-var=dns_domain={{ dns_domain }}"
-        chdir: "{{ dns_dir }}"
-
+- name: Configure platform layer and K3s OIDC
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    platform_dir: "{{ playbook_dir }}/../terraform/layers/04-platform"
+    repo_dir: "{{ playbook_dir }}/.."
+    ssh_public_key_path: "{{ lookup('env', 'HOME') }}/.ssh/id_ed25519.pub"
+    user_kubeconfig_dir: "{{ lookup('env', 'HOME') }}/.kube"
+    user_kubeconfig_path: "{{ user_kubeconfig_dir }}/config"
+    user_config_dir: "{{ lookup('env', 'HOME') }}/.config/homelab"
+    user_helper_path: "{{ lookup('env', 'HOME') }}/.local/bin/kubectl-keycloak-login.py"
+    keycloak_ca_path: "{{ user_config_dir }}/keycloak-ca.crt"
+    kubeconfig_merge_tool_path: "{{ repo_dir }}/tools/merge-kubeconfig.py"
+    dns_k8s_ingress_ip: "192.168.10.220"
+    app_k8s_api_hostname: "kube-api.platform.home.arpa"
+    app_keycloak_hostname: "keycloak.platform.home.arpa"
+    app_keycloak_platform_realm: "Platform"
+    app_keycloak_api_url: "https://keycloak.platform.home.arpa"
+  tasks:
     - name: Initialize the platform layer
       ansible.builtin.command:
         argv:

@@ -1,0 +1,22 @@
+[Unit]
+Description=Trilium Notes
+Wants=var-lib-homelab\x2dtrilium.mount
+After=var-lib-homelab\x2dtrilium.mount
+RequiresMountsFor=/var/lib/homelab-mgmt /var/lib/containers/storage /var/lib/homelab-trilium
+AssertPathIsMountPoint=/var/lib/homelab-trilium
+AssertPathIsMountPoint=/var/lib/containers/storage
+
+[Container]
+ContainerName=trilium-trilium-1
+Image=docker.io/triliumnext/trilium:v0.106.0@sha256:be93e82699b12950ac4e2e7b565ce092fe215b8dd6ddfc47921e37b49e6a0e8b
+Network=trilium-origin.network
+NetworkAlias=trilium
+PublishPort=127.0.0.1:8080:8080/tcp
+Volume=/var/lib/homelab-trilium/data:/home/node/trilium-data:rw,Z
+PodmanArgs=--memory=1g
+
+[Service]
+Restart=unless-stopped
+
+[Install]
+WantedBy=multi-user.target

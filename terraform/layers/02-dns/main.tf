@@ -64,69 +64,15 @@ resource "local_file" "adguard_config" {
   filename = local.config_file
 }
 
-resource "docker_image" "adguard" {
-  name         = "adguard/adguardhome:${var.image_tag}@${var.image_digest}"
-  keep_locally = true
-}
-
-resource "docker_container" "adguardhome" {
-  name     = "adguardhome"
-  image    = docker_image.adguard.image_id
-  restart  = "unless-stopped"
-  hostname = "adguardhome"
-  capabilities {
-    add = ["CAP_NET_ADMIN", "CAP_NET_BIND_SERVICE", "CAP_NET_RAW"]
+output "adguard_runtime" {
+  description = "Seed paths, LAN address, and pinned image for Podman AdGuard deployment."
+  value = {
+    image            = "docker.io/adguard/adguardhome:${var.image_tag}@${var.image_digest}"
+    host_lan_ip      = var.host_lan_ip
+    managed_data_dir = local.managed_data_dir
+    config_file      = local.config_file
+    config_dir       = local.config_dir
+    work_dir         = local.work_dir
   }
-
-  ports {
-    internal = 53
-    external = 53
-    ip       = var.host_lan_ip
-    protocol = "tcp"
-  }
-
-  ports {
-    internal = 53
-    external = 53
-    ip       = var.host_lan_ip
-    protocol = "udp"
-  }
-
-  ports {
-    internal = 80
-    external = 80
-    ip       = "127.0.0.1"
-    protocol = "tcp"
-  }
-
-  entrypoint = ["/bin/sh", "-c"]
-  command = [
-    "cp /seed/AdGuardHome.yaml /opt/adguardhome/conf/AdGuardHome.yaml && exec /opt/adguardhome/AdGuardHome -c /opt/adguardhome/conf/AdGuardHome.yaml -w /opt/adguardhome/work"
-  ]
-
-  volumes {
-    host_path      = local.config_file
-    container_path = "/seed/AdGuardHome.yaml"
-    read_only      = true
-  }
-
-  volumes {
-    host_path      = local.config_dir
-    container_path = "/opt/adguardhome/conf"
-    read_only      = false
-  }
-
-  volumes {
-    host_path      = local.work_dir
-    container_path = "/opt/adguardhome/work"
-    read_only      = false
-  }
-
-  working_dir = "/opt/adguardhome/work"
-
-  lifecycle {
-    replace_triggered_by = [local_file.adguard_config]
-  }
-  depends_on = [local_file.adguard_config]
 }
 

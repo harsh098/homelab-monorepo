@@ -38,29 +38,38 @@
   gather_facts: false
   tags: [ollama, ollama_models]
   environment: &model_store
-    CONTAINERS_STORAGE_CONF: /var/lib/homelab-mgmt/models/storage.conf
-    CONTAINERS_CONF_OVERRIDE: /var/lib/homelab-mgmt/models/containers.conf
+    CONTAINERS_STORAGE_CONF: ""
+    CONTAINERS_CONF_OVERRIDE: ""
     CONTAINER_HOST: ""
     CONTAINER_CONNECTION: ""
   pre_tasks: &model_store_guard
-    - name: Require the encrypted platform filesystem for the model store
+    - name: Require system Podman storage on encrypted management storage
       ansible.builtin.command:
-        argv: [findmnt, -rn, -M, /var/lib/homelab-mgmt, -S, /dev/mapper/homelab_mgmt, -t, ext4]
+        argv: [findmnt, -rn, -M, "{{ item.path }}", -S, "{{ item.source }}", -t, ext4]
       changed_when: false
+      loop:
+        - {path: /var/lib/homelab-mgmt, source: /dev/mapper/homelab_mgmt}
+        - {path: /var/lib/containers/storage, source: "/dev/mapper/homelab_mgmt[/podman]"}
 
-    - name: Require the verified migration and model store configuration
+    - name: Require completed migration of models into system Podman
       ansible.builtin.command:
-        argv: [test, -f, "/var/lib/homelab-mgmt/models/{{ item }}"]
+        argv: [test, -f, /var/lib/homelab-mgmt/models/.podman-system-migrated]
       changed_when: false
-      loop: [.migrated, storage.conf, containers.conf]
   vars_files:
     - ../apps/ollama/models.yml
   tasks:
-    - name: Start Ollama
+    - name: Enable system Podman socket for Cockpit visibility
+      become: true
+      ansible.builtin.systemd_service:
+        name: podman.socket
+        enabled: true
+        state: started
+
+    - name: Start Ollama in system Podman
+      become: true
       ansible.builtin.command:
         argv: [podman-compose, up, -d]
         chdir: "{{ playbook_dir }}/../apps/assistant"
-
     - name: Wait for Ollama and list installed models
       ansible.builtin.uri:
         url: http://127.0.0.1:11434/api/tags
@@ -72,6 +81,7 @@
       delay: 2
 
     - name: Pull declared models that are missing
+      become: true
       ansible.builtin.command:
         argv: [podman-compose, exec, -T, ollama, ollama, pull, "{{ item }}"]
         chdir: "{{ playbook_dir }}/../apps/assistant"
@@ -95,7 +105,8 @@
     WHISPER_ENCODER_BIN_SHA256: "{{ whisper_model.encoder_bin_sha256 }}"
   pre_tasks: *model_store_guard
   tasks:
-    - name: Build and start the rootless Whisper service
+    - name: Build and start the system Whisper service
+      become: true
       ansible.builtin.command:
         argv: [podman-compose, up, -d, --build]
         chdir: "{{ playbook_dir }}/../apps/whisper"
@@ -110,35 +121,28 @@
       retries: 30
       delay: 2
 
-- name: Persist model containers across host restarts
+- name: Persist system model containers across host restarts
   hosts: localhost
   connection: local
   gather_facts: false
   tags: [never, model_boot]
   pre_tasks: *model_store_guard
   tasks:
-    - name: Enable the rootless service manager at boot
-      ansible.builtin.command:
-        argv: [loginctl, enable-linger, "{{ lookup('env', 'USER') }}"]
-        creates: "/var/lib/systemd/linger/{{ lookup('env', 'USER') }}"
-
-    - name: Ensure the user service directory exists
-      ansible.builtin.file:
-        path: "{{ lookup('env', 'HOME') }}/.config/systemd/user"
-        state: directory
-        mode: "0755"
-
-    - name: Install the model boot unit
+    - name: Install the system model boot unit
+      become: true
       ansible.builtin.copy:
         src: systemd/homelab-models.service
-        dest: "{{ lookup('env', 'HOME') }}/.config/systemd/user/homelab-models.service"
+        dest: /etc/systemd/system/homelab-models.service
+        owner: root
+        group: root
         mode: "0644"
+      register: model_boot_unit
 
-    - name: Enable the model boot unit
+    - name: Enable the system model boot unit
+      become: true
       ansible.builtin.systemd_service:
-        scope: user
         name: homelab-models.service
-        daemon_reload: true
+        daemon_reload: "{{ model_boot_unit.changed }}"
         enabled: true
         state: started
 
@@ -235,247 +239,5 @@
       when: item not in model_ingress_dns.json
       changed_when: true
 
-- name: Deploy Trilium on localhost
-  hosts: localhost
-  connection: local
-  gather_facts: false
-  tags: trilium
-  vars:
-    apps_layer_dir: "{{ playbook_dir }}/../terraform/layers/07-apps"
-    trilium_compose_dir: /opt/homelab/apps/trilium
-    trilium_token_file: "{{ trilium_compose_dir }}/trilium-tunnel-token"
-    # Only opt in after initializing Trilium and setting its password via 127.0.0.1:8080.
-    # Example: ansible-playbook -i ansible/inventory.ini ansible/apps.yml --tags trilium -e trilium_public_enabled=true
-    trilium_public_enabled: false
-  tasks:
-    - name: Require Trilium's encrypted volume before creating application data
-      ansible.builtin.command:
-        argv: [findmnt, -rn, -M, /var/lib/homelab-trilium, -S, /dev/mapper/homelab_trilium, -t, ext4]
-      changed_when: false
-
-    - name: Apply apps layer with a scoped OpenBao token
-      block:
-        - name: Mint a temporary read-only OpenBao token
-          ansible.builtin.command:
-            argv:
-              - python3
-              - "{{ playbook_dir }}/../tools/mint-trilium-vault-token.py"
-          register: trilium_vault_token
-
-        - name: Initialize the apps layer
-          ansible.builtin.command:
-            argv:
-              - tofu
-              - init
-              - -input=false
-            chdir: "{{ apps_layer_dir }}"
-          no_log: true
-
-        - name: Apply the apps layer
-          ansible.builtin.command:
-            argv:
-              - tofu
-              - apply
-              - -auto-approve
-              - -input=false
-              - "-var=vault_token_file={{ trilium_vault_token.stdout }}"
-            chdir: "{{ apps_layer_dir }}"
-          no_log: true
-      always:
-        - name: Remove the temporary OpenBao token
-          ansible.builtin.file:
-            path: "{{ trilium_vault_token.stdout }}"
-            state: absent
-          when: trilium_vault_token.stdout is defined and trilium_vault_token.stdout | length > 0
-          no_log: true
-
-    - name: Retrieve the Trilium tunnel token
-      ansible.builtin.command:
-        argv:
-          - tofu
-          - output
-          - -raw
-          - trilium_tunnel_token
-        chdir: "{{ apps_layer_dir }}"
-      register: trilium_tunnel_token
-      changed_when: false
-      no_log: true
-
-    - name: Ensure Docker starts on boot and is running
-      become: true
-      ansible.builtin.systemd_service:
-        name: docker.service
-        enabled: true
-        state: started
-
-    - name: Create persistent Trilium data directory
-      become: true
-      ansible.builtin.file:
-        path: /var/lib/homelab-trilium/data
-        state: directory
-        owner: "1000"
-        group: "1000"
-        mode: "0700"
-
-    - name: Create root-only Trilium deployment directory
-      become: true
-      ansible.builtin.file:
-        path: "{{ trilium_compose_dir }}"
-        state: directory
-        owner: root
-        group: root
-        mode: "0700"
-
-    - name: Install Trilium Compose definition
-      become: true
-      ansible.builtin.copy:
-        src: "{{ playbook_dir }}/../apps/trilium/compose.yaml"
-        dest: "{{ trilium_compose_dir }}/compose.yaml"
-        owner: root
-        group: root
-        mode: "0644"
-
-    - name: Install root-only tunnel token
-      become: true
-      ansible.builtin.copy:
-        content: "{{ trilium_tunnel_token.stdout }}"
-        dest: "{{ trilium_token_file }}"
-        owner: "65532"
-        group: "65532"
-        mode: "0400"
-      register: trilium_token_install
-      no_log: true
-
-    - name: Detect whether the public tunnel is already running
-      become: true
-      ansible.builtin.command:
-        argv:
-          - docker
-          - compose
-          - --profile
-          - public
-          - ps
-          - -q
-          - cloudflared
-        chdir: "{{ trilium_compose_dir }}"
-      register: trilium_public_running
-      changed_when: false
-
-    - name: Start or update Trilium for local setup
-      become: true
-      ansible.builtin.command:
-        argv:
-          - docker
-          - compose
-          - up
-          - -d
-          - trilium
-        chdir: "{{ trilium_compose_dir }}"
-
-    - name: Initialize app backup infrastructure
-      ansible.builtin.command:
-        argv:
-          - tofu
-          - init
-          - -input=false
-        chdir: "{{ playbook_dir }}/../terraform/layers/08-app-backups"
-      no_log: true
-
-    - name: Apply app backup infrastructure
-      ansible.builtin.command:
-        argv:
-          - tofu
-          - apply
-          - -auto-approve
-          - -input=false
-        chdir: "{{ playbook_dir }}/../terraform/layers/08-app-backups"
-      no_log: true
-
-    - name: Locate the operator's gcloud binary
-      ansible.builtin.shell: command -v gcloud
-      register: trilium_gcloud_binary
-      changed_when: false
-
-    - name: Read the scoped Trilium backup credential
-      ansible.builtin.command:
-        argv:
-          - "{{ trilium_gcloud_binary.stdout }}"
-          - secrets
-          - versions
-          - access
-          - latest
-          - --secret=trilium-backup-gcs
-          - --project=learninggcp-470023
-      register: trilium_backup_credential
-      changed_when: false
-      no_log: true
-
-    - name: Create protected backup credential directory
-      become: true
-      ansible.builtin.file:
-        path: /etc/homelab
-        state: directory
-        owner: root
-        group: root
-        mode: "0700"
-
-    - name: Install Trilium backup credential
-      become: true
-      ansible.builtin.copy:
-        content: "{{ trilium_backup_credential.stdout }}"
-        dest: /etc/homelab/trilium-backup-gcs.json
-        owner: root
-        group: root
-        mode: "0600"
-      no_log: true
-
-    - name: Create backup executable directory
-      become: true
-      ansible.builtin.file:
-        path: /usr/local/libexec/homelab
-        state: directory
-        owner: root
-        group: root
-        mode: "0755"
-
-    - name: Install Trilium backup program
-      become: true
-      ansible.builtin.copy:
-        src: "{{ playbook_dir }}/../tools/backup-trilium.py"
-        dest: /usr/local/libexec/homelab/backup-trilium.py
-        owner: root
-        group: root
-        mode: "0755"
-
-    - name: Install Trilium backup service
-      become: true
-      ansible.builtin.template:
-        src: "{{ playbook_dir }}/systemd/trilium-backup.service.j2"
-        dest: /etc/systemd/system/trilium-backup.service
-        owner: root
-        group: root
-        mode: "0644"
-
-    - name: Install Trilium backup timer
-      become: true
-      ansible.builtin.copy:
-        src: "{{ playbook_dir }}/systemd/trilium-backup.timer"
-        dest: /etc/systemd/system/trilium-backup.timer
-        owner: root
-        group: root
-        mode: "0644"
-
-    - name: Enable the daily Trilium backup timer
-      become: true
-      ansible.builtin.systemd_service:
-        name: trilium-backup.timer
-        daemon_reload: true
-        enabled: true
-        state: started
-
-    - name: Start or update the explicitly enabled public tunnel
-      become: true
-      ansible.builtin.command:
-        argv: "{{ ['docker', 'compose', '--profile', 'public', 'up', '-d'] + (['--force-recreate'] if trilium_token_install.changed else []) + ['cloudflared'] }}"
-        chdir: "{{ trilium_compose_dir }}"
-      when: (trilium_public_enabled | bool) or (trilium_public_running.stdout | length > 0)
+- name: Deploy Trilium Notes on system Podman
+  ansible.builtin.import_playbook: trilium.yml

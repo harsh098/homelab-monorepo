@@ -22,7 +22,8 @@ This repository provisions a small, single-node Ubuntu K3s homelab. Ansible owns
 `/var/tmp/homelab-libvirt`. K3s has a 40 GiB root disk and a separate 32 GiB
 sparse disk for local-path PVCs at `/var/lib/rancher/k3s/storage` in the
 guest. Keycloak's PostgreSQL is a platform workload and doesn't use
-`vg_db`. Docker, containerd, AdGuard, the router images, and the stopped
+`vg_db`. System Podman (`/var/lib/containers/storage` bound from
+`/var/lib/homelab-mgmt/podman`), AdGuard, the router images, and the stopped
 model store live on management storage. The VM image library stays on
 `vg_mgmt` as a platform asset. If Harbor is deployed later, give its registry
 data dedicated storage under `vg_mgmt`; Harbor isn't installed by this setup.
@@ -35,12 +36,12 @@ The unused space is in three gaps, not one contiguous extent.
 
 ### Check the current or proposed layout
 
-`ansible/storage/layouts.yml` records two expected layouts for the Corsair:
+`ansible/storage/layouts.yml` records the expected Corsair layouts:
 
-- `current`: `p1` → `vg_db`, `p2` → `vg_mgmt`, `p3` → `vg_vm` (Trilium).
-- `vm_split`: `p1` and `p2` unchanged; `p3` → `vg_containers` (same Trilium LV);
-  a new 64 GiB `p4` → `vg_vm`, with no LVs yet.
-
+- `current` / `podman`: `p1` → `vg_db`, `p2` → `vg_mgmt`, `p3` → `vg_vm` (Trilium),
+  matching either the legacy Docker mounts (`current`) or system Podman (`podman`).
+- `vm_split` / `podman_vm_split`: `p1` and `p2` unchanged; `p3` → `vg_containers`
+  (same Trilium LV); a new 64 GiB `p4` → `vg_vm`, with no LVs yet.
 Run the read-only map on Bluefin as your normal user:
 
 ```bash
@@ -52,39 +53,15 @@ It checks partition boundaries, PV membership, LVs, encrypted mappings, and
 bind mount sources, then reports capacity and free bytes per VG. It does not
 rename groups, edit GPT, mount devices, or start services.
 
-After making the split yourself, verify it by adding
-`-e homelab_storage_layout=vm_split` to the command. Selecting that profile
-before the split reports drift; it does not apply the proposed layout.
-If you choose a different partition size or grow a VG later, update the
-inventory before checking that layout again.
+After switching to system Podman, pass `-e homelab_storage_layout=podman` (or
+`podman_vm_split` after splitting `vg_vm`). Selecting a profile that doesn't
+match the host reports drift; it does not apply the layout. If you choose a
+different partition size or grow a VG later, update the inventory before
+checking that layout again.
 
-### Migrating the old storage layout
-
-`ansible/storage.yml` is a one-time cutover from the compacted
-`vg_mgmt`/`vg_k3s`/`vg_vm` layout. It preserves partition boundaries, guest
-disk sizes, the PVC filesystem UUID, and the K3s domain UUID. Run it as the
-desktop user during a maintenance window, with SSH and the OpenTofu backend
-available. Stop Ollama and Whisper before starting. Keep other OpenTofu
-operations out of `03-compute` during migration.
-
-```bash
-ansible-playbook -i ansible/inventory.ini ansible/storage.yml \
-  -e confirm_topology=6479a7abdac0063f
-```
-
-Ansible stages data, backs up the stopped VM, switches the mounts, and
-verifies K3s, DNS, and Trilium before retiring the old volumes. Models stay
-stopped and desktop Podman is untouched. OpenTofu adopts the relocated PVC
-disk without recreating the domain. To run individual phases, use `--tags
-stage`, `cutover`, `reconcile`, `models`, or `retire` after checking their
-prerequisites. Don't apply a compute plan that proposes changes after cutover.
-
-The encrypted system SSD keeps the offline K3s copy and prior configuration
-at `/var/lib/homelab-topology-backup`. Don't boot a stale copy alongside the
-current VM. Keep a secure off-device copy of
-`/etc/cryptsetup-keys.d/homelab_mgmt.key` and confirm mounts after a planned
-host reboot before removing the backup. Don't move or delete the checkout
-while its data paths are bind-mounted.
+Keep a secure off-device copy of `/etc/cryptsetup-keys.d/homelab_mgmt.key` and
+`/etc/cryptsetup-keys.d/homelab_trilium.key`, and do not move or delete the
+checkout while its data paths are bind-mounted.
 
 ## Provision the compute node
 
@@ -115,15 +92,16 @@ Terraform state is stored in the configured GCS backend. Layers are applied
 individually from their directories:
 
 - **01-infra** is intentionally empty.
-- **02-dns** manages a rootful Docker AdGuard Home container on the host LAN
-  address `192.168.1.4`. The image is pinned to
-  `adguard/adguardhome:v0.107.79@sha256:aba9e3bf0613be3ba3755e1fc311b126e2c24bec25e18b6483894a88283074f0`.
-  Terraform manages the persistent paths under
-  `terraform/layers/02-dns/adguard-managed/`. Default rewrites include
-  `adguard.platform.home.arpa` -> `127.0.0.1`; and
+- **02-dns** renders the AdGuard Home seed configuration under
+  `terraform/layers/02-dns/adguard-managed/AdGuardHome.yaml` and exports the
+  runtime configuration consumed by `ansible/dns.yml` (which deploys
+  `adguardhome` as a rootful Podman Quadlet on LAN address `192.168.1.4`,
+  image `adguard/adguardhome:v0.107.79@sha256:aba9e3bf0613be3ba3755e1fc311b126e2c24bec25e18b6483894a88283074f0`).
+  Default rewrites include `adguard.platform.home.arpa` -> `127.0.0.1`; and
   `headlamp.platform.home.arpa`, `keycloak.platform.home.arpa`,
   `openbao.platform.home.arpa`, `capacitor.platform.home.arpa`,
-  `traefik.platform.home.arpa`, and `kube-api.platform.home.arpa` ->
+  `traefik.platform.home.arpa`, `kube-api.platform.home.arpa`,
+  `ollama.platform.home.arpa`, and `whisper.platform.home.arpa` ->
   `192.168.10.220`. The `dns_records` variable maps hostnames to IPs,
   merged over these defaults so caller-supplied entries override them.
   For example, add Grafana with:
@@ -132,9 +110,9 @@ individually from their directories:
   -var='dns_records={"grafana.platform.home.arpa"="192.168.10.220"}'
   ```
 
-  Applying record changes recreates the managed AdGuard container to reload the
-  generated configuration; the persistent `work/` directory is retained.
-
+  Applying record changes through `ansible/dns.yml` restarts the managed
+  `adguardhome.service` Quadlet container to reload the generated
+  configuration; the persistent `work/` directory is retained.
   The `.local` suffix is reserved for mDNS and should not be used for homelab
   DNS names; use `.platform.home.arpa` instead.
 - **03-compute** contains the compute resources reconciled by the Ansible
@@ -323,10 +301,10 @@ ansible-playbook -i ansible/inventory.ini ansible/site.yml --ask-become-pass
 ```
 
 The workflow starts and enables the host services needed after an outage
-(`firewalld`, Docker, and the libvirt `virtqemud` socket), reconciles and
+(`firewalld`, `podman.socket`, and the libvirt `virtqemud` socket), reconciles and
 autostarts the management network and compute domain, starts `k3s-node` if its
 `/readyz` response is available. It then reconciles
-`terraform/layers/02-dns` (AdGuard) and
+`ansible/dns.yml` (`02-dns` + `adguardhome.service`) and
 `terraform/layers/04-platform` (Traefik and Keycloak) in that order.
 OpenTofu is run locally by the Ansible localhost play; backend authentication
 must already be available in the environment. The bootstrap kubeconfig remains
@@ -384,7 +362,7 @@ readiness check succeeds. To inspect the resulting state:
 
 ```bash
 virsh -c qemu:///system net-info mgmt
-docker ps --filter name=adguardhome
+sudo podman ps --filter name=adguardhome
 KUBECONFIG=terraform/layers/03-compute/kubeconfig kubectl get nodes,pods,svc -A
 ```
 
@@ -915,15 +893,19 @@ controls.
 
 ## Run the local Ollama assistant
 
-Ollama and Whisper use `podman-compose` and an isolated rootless Podman
-store on `vg_mgmt`; desktop Podman uses its own store. Don't start copies
-from both stores. Inspect the homelab store with:
+Ollama and Whisper use `podman-compose` in standard system (rootful) Podman
+backed by `/var/lib/containers/storage` (`/dev/mapper/homelab_mgmt[/podman]`),
+so they appear in Cockpit's **Podman containers** System view while desktop
+containers such as `codex-desktop` remain in the User view. Inspect the system
+store with:
 
 ```bash
-CONTAINERS_STORAGE_CONF=/var/lib/homelab-mgmt/models/storage.conf \
-CONTAINERS_CONF_OVERRIDE=/var/lib/homelab-mgmt/models/containers.conf podman ps -a
+sudo podman ps -a
 ```
 
+For an existing host migrating from the older isolated rootless store, run
+`ansible-playbook -i ansible/inventory.ini ansible/model-storage.yml --ask-become-pass`
+after binding `/var/lib/containers/storage`.
 `ansible/apps.yml` starts Ollama on `127.0.0.1:11434` and pulls missing
 tags from `apps/ollama/models.yml`. Removing a tag from the catalog does
 not delete installed models. In OpenWhispr's Assistant on Bluefin, use
@@ -944,11 +926,11 @@ Ollama and Whisper boot startup is opt-in. The default app deployment does
 not enable `homelab-models.service`. To enable it explicitly for existing
 containers, run
 `ansible-playbook -i ansible/inventory.ini ansible/apps.yml --tags model_boot`.
-Inspect it with `systemctl --user status homelab-models.service`.
+Inspect it with `systemctl status homelab-models.service`.
 
 ## Run Whisper with OpenVINO
 
-Whisper runs on Bluefin in rootless Podman. OpenVINO runs the multilingual
+Whisper runs on Bluefin in system Podman. OpenVINO runs the multilingual
 `large-v3-turbo` FP16 encoder on the Intel iGPU; whisper.cpp runs the
 `q5_0` decoder on CPU.
 The Containerfile pins whisper.cpp and OpenVINO. To change the active model,
@@ -1008,9 +990,9 @@ deploying. The default is `GPU` using `/dev/dri/renderD128`.
 
 ## Deploy host applications: Trilium
 
-Run the Trilium play on the local Docker host with `--tags trilium`. It
+Run the Trilium play on the local Podman host with `--tags trilium`. It
 requires an initialized, unsealed OpenBao with the `platform` KV v2 mount,
-plus Docker Compose and OpenTofu.
+plus Podman (Quadlet) and OpenTofu.
 
 `terraform/modules/dns_record` accepts `zone_id`, fully qualified `name`,
 `type`, and `content`; `proxied` defaults to `false` and `ttl` defaults to
@@ -1041,7 +1023,7 @@ into the child module without replacing the record.
    `trilium.hmx86.cloud`. The host playbook does **not** need an operator
    OpenBao token or `VAULT_*` environment variables. It needs an active
    `gcloud` login authorized to read the `openbao-recovery` Secret Manager
-   secret and sudo for system directories and Docker service management:
+   secret and sudo for system directories and Podman Quadlet management:
 
    ```bash
    ansible-playbook -i ansible/inventory.ini ansible/apps.yml \
@@ -1061,19 +1043,14 @@ into the child module without replacing the record.
    OpenTofu provider token. `07-apps` still uses an ephemeral KV read so
    the Cloudflare API token does not enter its state.
 
-   The playbook applies `07-apps` and `08-app-backups`, deploys Trilium with
-   a 1 GiB container memory limit, and installs a daily GCS backup timer.
-   Trilium listens only on `127.0.0.1:8080`. Its data persists at
-   `/var/lib/homelab-trilium/data` on `vg_vm/trilium`. A first run does **not** start the
-   Cloudflare connector: open `http://127.0.0.1:8080` on the host and
-   complete Trilium setup, including a password.
-
-   For the existing host, move the prior data directory with
-   `ansible-playbook -i ansible/inventory.ini ansible/trilium-storage.yml`.
-   It stops only Trilium, verifies the database copy, and keeps a rollback
-   copy at `/var/lib/trilium-storage-backup` on the encrypted system SSD.
-   Back up `/etc/cryptsetup-keys.d/homelab_trilium.key` securely off-device.
-   Compose will not create a fallback data directory when the volume is absent.
+   The playbook applies `07-apps` and `08-app-backups`, deploys `trilium.service`
+   with a 1 GiB container memory limit on `trilium_origin`, and installs a daily
+   GCS backup timer. Trilium listens only on `127.0.0.1:8080`. Its data persists
+   at `/var/lib/homelab-trilium/data` on `vg_vm/trilium`. A first run does
+   **not** install `trilium-cloudflared.container`: open `http://127.0.0.1:8080`
+   on the host and complete Trilium setup, including a password. Back up
+   `/etc/cryptsetup-keys.d/homelab_trilium.key` securely off-device. The Quadlet
+   refuses to start if `/var/lib/homelab-trilium` is not mounted.
 3. Only after setup, publish the service:
 
    ```bash
@@ -1081,12 +1058,12 @@ into the child module without replacing the record.
      --tags trilium --ask-become-pass -e trilium_public_enabled=true
    ```
 
-   Rerunning without the flag keeps an already-running connector active;
-   it does not retract a published application. Trilium and cloudflared
-   share only the project-scoped `trilium_origin` Compose bridge. The
-   connector uses `http://trilium:8080` on that bridge, runs non-root with
+   Rerunning without the flag keeps an already-installed connector active;
+   it does not retract a published application. `trilium.service` and
+   `trilium-cloudflared.service` share only the `trilium_origin` Quadlet bridge.
+   The connector uses `http://trilium:8080` on that bridge, runs non-root with
    a read-only filesystem and no Linux capabilities, and has no published
-   ports, host network, or Docker socket. Docker publishes Trilium only on
+   ports, host network, or Podman socket. Podman publishes Trilium only on
    loopback. The connector still requires outbound Internet access to
    Cloudflare; this bridge does not enforce Cloudflare-only egress.
    Its token is stored in the restricted `07-apps` GCS state and installed
@@ -1095,11 +1072,10 @@ into the child module without replacing the record.
    Publishing the hostname exposes Trilium to the Internet; this setup
    uses Trilium's own login, not Cloudflare Access.
    Before resetting or restoring Trilium to an uninitialized data directory,
-   stop the connector with `sudo docker compose -f
-   /opt/homelab/apps/trilium/compose.yaml --profile public stop cloudflared`;
-   an existing connector survives normal playbook reruns and would otherwise
-   expose the first-run setup screen again.
-
+   stop and disable the connector with `sudo systemctl stop trilium-cloudflared.service`
+   and remove `/etc/containers/systemd/trilium-cloudflared.container`; an
+   existing connector survives normal playbook reruns and would otherwise expose
+   the first-run setup screen again.
 ### Trilium off-node backups
 
 `08-app-backups` provisions `gs://hmx-trilium-backups-in/` in `asia-south1`

@@ -31,7 +31,16 @@ homelab_storage:
       database: vg_db
       management: vg_mgmt
       containers: vg_vm
+    podman:
+      database: vg_db
+      management: vg_mgmt
+      containers: vg_vm
     vm_split:
+      database: vg_db
+      management: vg_mgmt
+      containers: vg_containers
+      virtual_machines: vg_vm
+    podman_vm_split:
       database: vg_db
       management: vg_mgmt
       containers: vg_containers
@@ -46,9 +55,10 @@ homelab_storage:
         - {target: /var/lib/homelab-mgmt, root: /}
         - {target: /var/tmp/homelab-libvirt, root: /node}
         - {target: /var/mnt/nvme/homelab, root: /router}
-        - {target: /var/lib/docker, root: /docker}
-        - {target: /var/lib/containerd, root: /containerd}
-        - {target: /var/lib/homelab, root: /homelab}
+        - {target: /var/lib/docker, root: /docker, layouts: [current, vm_split]}
+        - {target: /var/lib/containerd, root: /containerd, layouts: [current, vm_split]}
+        - {target: /var/lib/homelab, root: /homelab, layouts: [current, vm_split]}
+        - {target: /var/lib/containers/storage, root: /podman, layouts: [podman, podman_vm_split]}
         - target: "{{ playbook_dir | dirname }}/terraform/layers/03-compute/images"
           root: /images
         - target: "{{ playbook_dir | dirname }}/terraform/layers/02-dns/adguard-managed"

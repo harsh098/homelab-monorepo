@@ -108,7 +108,11 @@ def map_topology(config, layout, objects, mounts):
                             f'{label} unlocked mapper')
             mapper = Path(volume['mapper']).resolve(strict=True)
             expect(Path(device_name(cleartext)).resolve(strict=True), mapper, f'{label} mapper device')
-            for mount in volume['mounts']:
+            active_mounts = [
+                mount for mount in volume['mounts']
+                if 'layouts' not in mount or layout in mount['layouts']
+            ]
+            for mount in active_mounts:
                 target = mount['target']
                 row = one([row for row in mounts if row['target'] == target], target)
                 source = Path(row['source'].split('[', 1)[0]).resolve(strict=True)
@@ -117,7 +121,7 @@ def map_topology(config, layout, objects, mounts):
                 expect(row['fsroot'], mount['root'], f'{target} filesystem root')
             report['groups'][vg]['lvs'].append({
                 'name': name, 'bytes': props['Size'], 'mapper': volume['mapper'],
-                'mounts': [mount['target'] for mount in volume['mounts']],
+                'mounts': [mount['target'] for mount in active_mounts],
             })
     return report
 

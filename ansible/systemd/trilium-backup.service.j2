@@ -1,7 +1,7 @@
 [Unit]
 Description=Consistent Trilium snapshot to GCS
 Wants=network-online.target
-After=network-online.target docker.service
+After=network-online.target trilium.service
 RequiresMountsFor=/var/lib/homelab-trilium
 AssertPathIsMountPoint=/var/lib/homelab-trilium
 

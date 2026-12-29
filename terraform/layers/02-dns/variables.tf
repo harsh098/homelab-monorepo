@@ -1,5 +1,5 @@
 variable "host_lan_ip" {
-  description = "LAN address on which Docker publishes AdGuard services."
+  description = "LAN address on which AdGuard publishes DNS services."
   type        = string
   default     = "192.168.1.4"
 

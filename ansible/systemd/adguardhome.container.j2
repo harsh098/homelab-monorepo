@@ -1,0 +1,27 @@
+[Unit]
+Description=AdGuard Home DNS
+RequiresMountsFor=/var/lib/homelab-mgmt /var/lib/containers/storage {{ adguard_managed_dir }}
+AssertPathIsMountPoint=/var/lib/homelab-mgmt
+AssertPathIsMountPoint=/var/lib/containers/storage
+AssertPathIsMountPoint={{ adguard_managed_dir }}
+
+[Container]
+ContainerName=adguardhome
+HostName=adguardhome
+Image={{ adguard_image }}
+AddCapability=CAP_NET_ADMIN CAP_NET_BIND_SERVICE CAP_NET_RAW
+PublishPort={{ adguard_host_lan_ip }}:53:53/tcp
+PublishPort={{ adguard_host_lan_ip }}:53:53/udp
+PublishPort=127.0.0.1:80:80/tcp
+Entrypoint=/bin/sh
+Exec=-c "cp /seed/AdGuardHome.yaml /opt/adguardhome/conf/AdGuardHome.yaml && exec /opt/adguardhome/AdGuardHome -c /opt/adguardhome/conf/AdGuardHome.yaml -w /opt/adguardhome/work"
+Volume={{ adguard_config_file }}:/seed/AdGuardHome.yaml:ro,z
+Volume={{ adguard_config_dir }}:/opt/adguardhome/conf:rw,Z
+Volume={{ adguard_work_dir }}:/opt/adguardhome/work:rw,Z
+WorkingDir=/opt/adguardhome/work
+
+[Service]
+Restart=unless-stopped
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,6 @@
+[Unit]
+Description=Trilium origin Podman network
+
+[Network]
+Driver=bridge
+NetworkName=trilium_origin

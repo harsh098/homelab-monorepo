@@ -1,0 +1,139 @@
+---
+- name: Migrate the Bluefin homelab to the Corsair LVM groups
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    root: "{{ playbook_dir | dirname }}"
+    compute: "{{ root }}/terraform/layers/03-compute"
+    node: ubuntu@192.168.10.220
+    privileged: [pkexec, --disable-internal-agent, /usr/bin/bash]
+  vars_files:
+    - ../apps/whisper/models.yml
+  tasks:
+    - name: Record the guest boot ID
+      tags: always
+      ansible.builtin.command: ssh -o BatchMode=yes -o StrictHostKeyChecking=yes {{ node }} cat /proc/sys/kernel/random/boot_id
+      register: boot
+      changed_when: false
+
+    - name: Prepare and verify LUKS filesystems and the DB pool
+      tags: volumes
+      ansible.builtin.command:
+        argv: "{{ privileged + [playbook_dir + '/storage/volumes.sh'] }}"
+
+    - name: Mirror the running VM to the new storage and pivot
+      tags: vm
+      ansible.builtin.command:
+        argv: "{{ privileged + [playbook_dir + '/storage/vm.sh'] }}"
+      register: mirror
+
+    - name: Report live migration checkpoints
+      tags: vm
+      ansible.builtin.debug:
+        var: mirror.stdout_lines
+
+    - name: Refuse PVC provisioning on the system SSD
+      tags: db
+      ansible.builtin.command: findmnt -rn -M /var/lib/homelab-db -S /dev/mapper/homelab_db
+      changed_when: false
+
+    - name: Provision the dedicated PVC disk without applying domain replacements
+      tags: db
+      ansible.builtin.command:
+        chdir: "{{ compute }}"
+        argv: [tofu, apply, -input=false, -auto-approve, -target=libvirt_volume.k3s_data]
+      register: data_disk
+      changed_when: "'1 added' in data_disk.stdout"
+
+    - name: Hot plug PVC storage and check both domain definitions
+      tags: db
+      ansible.builtin.command: bash {{ playbook_dir }}/storage/attach.sh
+
+    - name: Require a no-change compute plan after hot plug
+      tags: [db, reconcile]
+      ansible.builtin.command:
+        chdir: "{{ compute }}"
+        argv: [tofu, plan, -input=false, -detailed-exitcode, "-var=ssh_public_key_path={{ lookup('env', 'HOME') }}/.ssh/id_ed25519.pub"]
+      changed_when: false
+
+    - name: Persist the observed disk attachment in the remote state
+      tags: [db, reconcile]
+      ansible.builtin.command:
+        chdir: "{{ compute }}"
+        argv: [tofu, apply, -input=false, -refresh-only, -auto-approve, "-var=ssh_public_key_path={{ lookup('env', 'HOME') }}/.ssh/id_ed25519.pub"]
+
+    - name: Switch local-path PVCs during the K3s maintenance window
+      tags: db
+      ansible.builtin.command:
+        argv: [ssh, -o, BatchMode=yes, -o, StrictHostKeyChecking=yes, "{{ node }}", sudo, -n, bash, -s]
+        stdin: "{{ lookup('ansible.builtin.file', playbook_dir + '/storage/guest.sh') }}"
+
+    - name: Require a ready Kubernetes API before migrating host services
+      tags: [db, docker]
+      ansible.builtin.command: kubectl --kubeconfig={{ compute }}/kubeconfig get --raw=/readyz
+      register: ready
+      changed_when: false
+      until: ready.rc == 0 and ready.stdout == 'ok'
+      retries: 60
+      delay: 5
+
+    - name: Require stateful workloads ready before DNS maintenance
+      tags: [db, docker]
+      ansible.builtin.command: kubectl --kubeconfig={{ compute }}/kubeconfig -n {{ item.namespace }} wait --for=condition=Ready --timeout=300s pod/{{ item.pod }}
+      changed_when: false
+      loop:
+        - {namespace: openbao, pod: openbao-0}
+        - {namespace: keycloak, pod: keycloak-db-1}
+        - {namespace: keycloak, pod: keycloak-0}
+        - {namespace: spire-system, pod: spire-server-0}
+
+    - name: Migrate Docker and host applications with their writers stopped
+      tags: docker
+      ansible.builtin.command:
+        argv: "{{ privileged + [playbook_dir + '/storage/docker.sh', root] }}"
+
+    - name: Move inactive homelab storage without moving the desktop toolbox
+      tags: assets
+      ansible.builtin.command:
+        argv: "{{ privileged + [playbook_dir + '/storage/assets.sh', root] }}"
+
+    - name: Copy stopped model images and named volumes into the isolated store
+      tags: [assets, models]
+      ansible.builtin.command: bash {{ playbook_dir }}/storage/models.sh
+
+    - name: Recreate the stopped containers without starting inference
+      tags: [assets, models]
+      ansible.builtin.command:
+        argv: [podman-compose, up, --no-build, --no-start, --no-recreate, --pull, never]
+        chdir: "{{ root }}/apps/{{ item }}"
+      environment:
+        CONTAINERS_STORAGE_CONF: /var/lib/homelab-vm/models/storage.conf
+        CONTAINERS_CONF_OVERRIDE: /var/lib/homelab-vm/models/containers.conf
+        WHISPER_MODEL_ID: "{{ whisper_model.id }}"
+        WHISPER_GGML_URL: "{{ whisper_model.ggml_url }}"
+        WHISPER_GGML_SHA256: "{{ whisper_model.ggml_sha256 }}"
+        WHISPER_ENCODER_URL: "{{ whisper_model.encoder_url }}"
+        WHISPER_ENCODER_XML_SHA256: "{{ whisper_model.encoder_xml_sha256 }}"
+        WHISPER_ENCODER_BIN_SHA256: "{{ whisper_model.encoder_bin_sha256 }}"
+      loop: [assistant, whisper]
+
+    - name: Point the optional boot unit at the isolated store without enabling it
+      tags: [assets, models]
+      ansible.builtin.copy:
+        src: systemd/homelab-models.service
+        dest: "{{ lookup('env', 'HOME') }}/.config/systemd/user/homelab-models.service"
+        mode: "0644"
+
+    - name: Refresh user service definitions
+      tags: [assets, models]
+      ansible.builtin.systemd_service:
+        scope: user
+        daemon_reload: true
+
+    - name: Prove the guest did not reboot
+      tags: always
+      ansible.builtin.command: ssh -o BatchMode=yes -o StrictHostKeyChecking=yes {{ node }} cat /proc/sys/kernel/random/boot_id
+      register: after
+      changed_when: false
+      failed_when: after.rc != 0 or after.stdout != boot.stdout

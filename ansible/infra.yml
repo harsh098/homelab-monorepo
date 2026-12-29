@@ -26,6 +26,17 @@
           - --reload
       changed_when: true
   tasks:
+    - name: Require the encrypted homelab storage before starting host services
+      ansible.builtin.command:
+        argv: [findmnt, -rn, -M, "{{ item.path }}", -S, "/dev/mapper/homelab_{{ item.role }}"]
+      changed_when: false
+      loop:
+        - {path: /var/lib/homelab-db, role: db}
+        - {path: "{{ pool_path }}", role: vm}
+        - {path: /var/lib/docker, role: mgmt}
+        - {path: /var/lib/containerd, role: mgmt}
+        - {path: /var/lib/homelab, role: mgmt}
+
     - name: Ensure required host services are running
       become: true
       ansible.builtin.systemd_service:
@@ -106,12 +117,6 @@
             </rule>
           </policy>
       notify: Reload firewalld
-
-    - name: Create directory for the libvirt storage pool
-      ansible.builtin.file:
-        path: "{{ pool_path }}"
-        state: directory
-        mode: "0775"
 
     - name: Ensure the libvirt storage pool exists
       community.libvirt.virt_pool:

@@ -11,6 +11,10 @@ resource "libvirt_volume" "k8s_node" {
   format         = "qcow2"
   base_volume_id = libvirt_volume.ubuntu_base.id
   size           = var.disk_size
+
+  lifecycle {
+    prevent_destroy = true
+  }
 }
 
 resource "libvirt_cloudinit_disk" "k8s_cloudinit" {
@@ -46,6 +50,14 @@ resource "libvirt_domain" "k8s_node" {
 
   disk {
     volume_id = libvirt_volume.k8s_node.id
+  }
+
+  disk {
+    volume_id = libvirt_volume.k3s_data.id
+  }
+
+  lifecycle {
+    prevent_destroy = true
   }
 
   console {

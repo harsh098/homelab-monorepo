@@ -1,5 +1,6 @@
 services:
   whisper:
+    container_name: whisper-whisper-1
     image: localhost/homelab-whisper:1.9.5-large-v3-turbo-openvino-2026.3.0
     build:
       context: .

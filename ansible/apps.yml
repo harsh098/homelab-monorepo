@@ -37,12 +37,15 @@
   connection: local
   gather_facts: false
   tags: [ollama, ollama_models]
+  environment:
+    CONTAINERS_STORAGE_CONF: /var/lib/homelab-vm/models/storage.conf
+    CONTAINERS_CONF_OVERRIDE: /var/lib/homelab-vm/models/containers.conf
   vars_files:
     - ../apps/ollama/models.yml
   tasks:
     - name: Start Ollama
       ansible.builtin.command:
-        argv: [podman, compose, up, -d]
+        argv: [podman-compose, up, -d]
         chdir: "{{ playbook_dir }}/../apps/assistant"
 
     - name: Wait for Ollama and list installed models
@@ -57,7 +60,7 @@
 
     - name: Pull declared models that are missing
       ansible.builtin.command:
-        argv: [podman, compose, exec, -T, ollama, ollama, pull, "{{ item }}"]
+        argv: [podman-compose, exec, -T, ollama, ollama, pull, "{{ item }}"]
         chdir: "{{ playbook_dir }}/../apps/assistant"
       loop: "{{ ollama_models | unique }}"
       when: item not in (ollama_inventory.json.models | map(attribute='name') | list)
@@ -70,6 +73,8 @@
   vars_files:
     - ../apps/whisper/models.yml
   environment:
+    CONTAINERS_STORAGE_CONF: /var/lib/homelab-vm/models/storage.conf
+    CONTAINERS_CONF_OVERRIDE: /var/lib/homelab-vm/models/containers.conf
     WHISPER_MODEL_ID: "{{ whisper_model.id }}"
     WHISPER_GGML_URL: "{{ whisper_model.ggml_url }}"
     WHISPER_GGML_SHA256: "{{ whisper_model.ggml_sha256 }}"
@@ -79,7 +84,7 @@
   tasks:
     - name: Build and start the rootless Whisper service
       ansible.builtin.command:
-        argv: [podman, compose, up, -d, --build]
+        argv: [podman-compose, up, -d, --build]
         chdir: "{{ playbook_dir }}/../apps/whisper"
 
     - name: Wait for Whisper to serve the transcription page

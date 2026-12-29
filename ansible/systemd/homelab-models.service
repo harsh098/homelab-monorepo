@@ -1,9 +1,12 @@
 [Unit]
 Description=Homelab Ollama and Whisper containers
+AssertPathIsMountPoint=/var/lib/homelab-vm
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
+Environment=CONTAINERS_STORAGE_CONF=/var/lib/homelab-vm/models/storage.conf
+Environment=CONTAINERS_CONF_OVERRIDE=/var/lib/homelab-vm/models/containers.conf
 ExecStart=/usr/bin/podman start assistant-ollama-1 whisper-whisper-1
 ExecStop=/usr/bin/podman stop assistant-ollama-1 whisper-whisper-1
 

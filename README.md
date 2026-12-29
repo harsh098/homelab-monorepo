@@ -10,10 +10,61 @@ This repository provisions a small, single-node Ubuntu K3s homelab. Ansible owns
 - An SSH key usable for the Ubuntu node
 - GCS authentication for the configured Terraform backend
 
+## Bluefin storage migration
+
+`ansible/storage.yml` migrates the **existing** single-node lab. It is not a
+fresh-install playbook. It expects the Corsair EUI and three empty LVM groups
+in `ansible/storage/volumes.sh`, an initialized `03-compute` backend, the
+existing SSH host key for `ubuntu@192.168.10.220`, and desktop polkit approval.
+Take verified off-device backups first. Run as the desktop user, **not** root.
+
+```bash
+ansible-playbook -i ansible/inventory.ini ansible/storage.yml --tags volumes
+ansible-playbook -i ansible/inventory.ini ansible/storage.yml --tags vm
+ansible-playbook -i ansible/inventory.ini ansible/storage.yml --tags db
+ansible-playbook -i ansible/inventory.ini ansible/storage.yml --tags docker
+ansible-playbook -i ansible/inventory.ini ansible/storage.yml --tags assets
+```
+
+The first phase creates LUKS2/ext4 on new LVs only. **Back up the three
+`/etc/cryptsetup-keys.d/homelab_*.key` files separately in secure offline
+storage before cutover.** The encrypted system disk holds the only local
+unlock keys. Do not put them in Git or OpenTofu state. `crypttab` and `fstab`
+unlock and mount the volumes; service dependencies prevent fallback to the
+system disk. Verify the mounts with `findmnt` after a host restart.
+
+| Group | LV size | Mount and contents |
+| --- | ---: | --- |
+| `vg_vm` | 480 GiB | `/var/lib/homelab-vm`: libvirt pools, image downloads, isolated rootless model store |
+| `vg_db` | 240 GiB | `/var/lib/homelab-db`: `homelab-db` pool with the 128 GiB PVC disk |
+| `vg_mgmt` | 80 GiB | `/var/lib/homelab-mgmt`: Docker, containerd, Trilium and AdGuard data |
+
+The VM stays running. Two full QEMU mirror/pivot operations move `vda` via
+`bridge.qcow2` so the final bind mount preserves OpenTofu volume IDs. During a
+transfer, monitor `virsh -c qemu:///system blockjob k3s-node vda --info`.
+If interrupted, check `domblklist` and the active job before doing anything:
+the bridge may be the **only current disk**. Never start the stale original.
+Autostart is disabled during the pivots. The old pool and domain XML remain in
+`/var/lib/homelab-vm-rollback`.
+
+Run `db` before a normal compute apply. The pinned provider treats disk changes
+as replacements. The playbook provisions only the new volume, attaches it to
+both live and persistent XML, requires a no-change plan and refreshes state.
+K3s workloads stop for the checksum-verified local-path transfer. `vdb` mounts
+at `/var/lib/rancher/k3s/storage` by UUID; the original is the adjacent
+`storage.pre-homelab-pvc`. The K3s control-plane database stays on `vda`.
+The `docker` phase separately interrupts DNS and Trilium for final sync.
+Bind mounts preserve original host paths, including the checkout paths for
+AdGuard and compute images. Do not move or delete the checkout while mounted.
+Original Docker trees use `.pre-homelab-mgmt`; the AdGuard and image copies
+are `~/.adguard-managed.pre-homelab-mgmt` and `~/.homelab-images-rollback`.
+Rollback copies are stale after cutover. Reconcile any subsequent writes
+before restoring them. Retire copies only after verifying backups and reboot.
+
 ## Provision the compute node
 
-Ansible creates or reconciles the `homelab-dir` libvirt storage pool at
-`/var/tmp/homelab-libvirt` and the desired routed management network
+Ansible checks the encrypted mounts, reconciles the `homelab-dir` libvirt
+pool at `/var/tmp/homelab-libvirt` and manages the desired routed network
 `192.168.10.0/24`. An existing live NAT `mgmt` network remains in place unless
 the explicit routed-network migration is enabled. It creates or reconciles the
 single Ubuntu K3s node and retains a private bootstrap kubeconfig at
@@ -838,6 +889,16 @@ belongs to CNPG, storage reclaim policy, backup/restore, and admission
 controls.
 
 ## Run the local Ollama assistant
+
+Ollama and Whisper use `podman-compose` and a separate rootless store. The
+`assets` phase copies the stopped services' images and data, leaving the
+desktop toolbox and original containers alone. Do not start both copies.
+Inspect the migrated store with:
+
+```bash
+CONTAINERS_STORAGE_CONF=/var/lib/homelab-vm/models/storage.conf \
+CONTAINERS_CONF_OVERRIDE=/var/lib/homelab-vm/models/containers.conf podman ps -a
+```
 
 `ansible/apps.yml` starts Ollama on `127.0.0.1:11434` and pulls missing
 tags from `apps/ollama/models.yml`. Removing a tag from the catalog does
